@@ -133,13 +133,13 @@ app.addEventListener('click',e=>{
   else if(act==='reorder'){S.reorder=!S.reorder;S.swap=null;S.exOpen=null;render()}
   else if(act==='mv'){const w=curWorkout();const j=i+(+ds.v);if(j<0||j>=w.ex.length)return;const t=w.ex[i];w.ex[i]=w.ex[j];w.ex[j]=t;S.exOpen=null;putWorkout(w);render()}
   else if(act==='swapx'){S.swap=null;render()}
-  else if(act==='swapone'||act==='swapall'){const n=($('#swapname').value||'').trim();if(!n)return;const w=curWorkout();const ex=w.ex[i];
+  else if(act==='swapone'||act==='swapall'){const n=canonLift($('#swapname').value);if(!n)return;const w=curWorkout();const ex=w.ex[i];
     if(act==='swapall'&&ex.ti!=null){const s=clone(cfg());const pe=s.program&&s.program.days[w.prog]&&s.program.days[w.prog].ex[ex.ti];if(pe){pe.n=n;delete pe.note;putSettings(s)}}
     ex.n=n;ex.note='';putWorkout(w);S.swap=null;render()}
   else if(act==='exdel'){const before=curWorkout(),w=curWorkout(),gone=w.ex.splice(i,1)[0];putWorkout(w);S.swap=null;S.exOpen=null;render();if(gone)undoWorkout(before,gone.n)}
   else if(act==='axclose'){S.addEx=false;render()}
   else if(act==='axopen'){S.addEx=true;render();const x=$('#axn');x&&x.focus()}
-  else if(act==='axadd'){const n=$('#axn').value.trim();if(!n)return;const sets=Math.max(1,Math.min(10,num($('#axs').value)||3));const r=($('#axr').value||'8-12').replace(/[–—]/g,'-');const w=curWorkout();
+  else if(act==='axadd'){const n=canonLift($('#axn').value);if(!n)return;const sets=Math.max(1,Math.min(10,num($('#axs').value)||3));const r=($('#axr').value||'8-12').replace(/[–—]/g,'-');const w=curWorkout();
     w.ex.push({n,s:sets,r:/^\d+-\d+$/.test(r)?r:'8-12',rest:90,ss:'',note:'',ti:null,sets:Array.from({length:sets},()=>({w:'',r:'',d:false}))});putWorkout(w);S.addEx=false;S.exOpen=w.ex.length-1;render()}
   else if(act==='finish'){const w=curWorkout();if(!w.done)w.t1=Date.now();w.done=true;putWorkout(w);flushAll();stopTimer();render();glideTop()}
   else if(act==='pushon')pushOn();

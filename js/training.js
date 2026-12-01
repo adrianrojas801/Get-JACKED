@@ -56,7 +56,7 @@ function liftHistory(name,upTo,excludeId){
   const out=[];
   for(const [id,w] of Object.entries(S.workouts)){
     if(!w||id===excludeId||(upTo&&w.date>upTo))continue;
-    let b=null;for(const e of w.ex||[])if(e.n===name){const x=bestSet(e);if(x&&(!b||x.v>b.v))b=x}
+    let b=null;for(const e of w.ex||[])if(sameLift(e.n,name)){const x=bestSet(e);if(x&&(!b||x.v>b.v))b=x}
     if(b)out.push(Object.assign({id,date:w.date},b));
   }
   out.sort((a,b)=>a.date.localeCompare(b.date));
@@ -70,7 +70,9 @@ function stallOf(hist){
   const after=hist.filter(x=>x.date>top.date);
   return after.length>=3&&daysBetween(top.date,after[after.length-1].date)>=14?{n:after.length,since:top.date}:null;
 }
-const liftNames=()=>[...new Set(Object.values(S.workouts).flatMap(w=>(w.ex||[]).filter(e=>setsDone(e).length).map(e=>e.n)))].sort();
+// One entry per lift (names that differ only in capitals or spaces count once), spelled as most recently logged.
+const liftNames=()=>{const m=new Map();for(const w of Object.values(S.workouts).filter(Boolean).sort((a,b)=>b.date.localeCompare(a.date)))
+  for(const e of w.ex||[])if(setsDone(e).length&&!m.has(liftKey(e.n)))m.set(liftKey(e.n),e.n);return [...m.values()].sort()};
 const volumeOf=w=>(w.ex||[]).reduce((a,e)=>a+setsDone(e).reduce((x,s)=>x+(num(s.w)||0)*num(s.r),0),0);
 const trained=w=>!!w&&(w.ex||[]).some(e=>setsDone(e).length);
 function blockWeek(){const b=T().block;if(!b)return null;const d=Math.floor((parseKey(today())-parseKey(b))/864e5);if(d<0)return null;return (Math.floor(d/7)%8)+1}

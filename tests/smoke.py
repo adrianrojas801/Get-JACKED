@@ -420,6 +420,12 @@ async def main():
         check(before == "25 lb bar + 5 + 2.5 each side" and await page.inner_text("#pl1") == "25 lb bar + 10 each side", "The plates line follows the weight on the set you're on")
         await page.click("button[data-act=step][data-i='1'][data-f=w][data-v='-5']"); await page.wait_for_timeout(100)
         await page.evaluate("(()=>{const w=curWorkout();w.ex[1].n='Cable curl';w.ex[1].sets[1].w='';putWorkout(w);render()})()"); await page.wait_for_timeout(300)
+        # Names match ignoring capitals and spaces, and a typed swap snaps to the spelling already in use.
+        nm = await page.evaluate("""(()=>{const k='lat  pulldown ';const a=!!lastFor(k,today(),wid(today(),'a')),b=liftHistory(k,today()).length>0;
+          const D=addDays(today(),-1);S.workouts[D+'_y']={date:D,prog:'y',ex:[{n:'LAT PULLDOWN',sets:[{w:100,r:8,d:true}]}]};
+          const c=liftNames().filter(n=>liftKey(n)==='lat pulldown').length;delete S.workouts[D+'_y'];
+          return JSON.stringify([a,b,c,canonLift(k),canonLift('  Brand new  lift ')])})()""")
+        check(nm == '[true,true,1,"Lat pulldown","Brand new lift"]', "Exercise names match ignoring capitals and spaces; a swap snaps to the existing name")
         # Off days: two sets under target on the first lift asks whether to take it easier; the choice only changes today.
         await page.evaluate("""(()=>{const w=curWorkout();window.__keepEx=clone(w.ex);window.__keepOpen=S.exOpen;const D=k=>addDays(today(),-k);
           const sq=sets=>({n:'Smith squat',s:3,r:'6-10',rest:180,sets});
