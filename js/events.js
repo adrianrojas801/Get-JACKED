@@ -134,8 +134,16 @@ app.addEventListener('click',e=>{
   else if(act==='mv'){const w=curWorkout();const j=i+(+ds.v);if(j<0||j>=w.ex.length)return;const t=w.ex[i];w.ex[i]=w.ex[j];w.ex[j]=t;S.exOpen=null;putWorkout(w);render()}
   else if(act==='swapx'){S.swap=null;render()}
   else if(act==='swapone'||act==='swapall'){const n=canonLift($('#swapname').value);if(!n)return;const w=curWorkout();const ex=w.ex[i];
-    if(act==='swapall'&&ex.ti!=null){const s=clone(cfg());const pe=s.program&&s.program.days[w.prog]&&s.program.days[w.prog].ex[ex.ti];if(pe){pe.n=n;delete pe.note;putSettings(s)}}
-    ex.n=n;ex.note='';putWorkout(w);S.swap=null;render()}
+    // A lift that's already in the program brings its own sets, reps, rest, jump and note. A new lift keeps the slot's.
+    const slot=ex.ti!=null&&dayOf(w.prog)?dayOf(w.prog).ex[ex.ti]:null,src=progEx(n,w.prog),own=src?clone(src):slot?Object.assign(clone(slot),{note:'',inc:undefined}):null;
+    if(act==='swapall'&&ex.ti!=null){const s=clone(cfg());const pe=s.program&&s.program.days[w.prog]&&s.program.days[w.prog].ex[ex.ti];
+      if(pe){pe.n=n;delete pe.note;if(src){pe.s=own.s;pe.r=own.r;pe.rest=own.rest;if(own.note)pe.note=own.note;if(own.inc)pe.inc=own.inc;else delete pe.inc}putSettings(s)}}
+    ex.n=n;ex.note='';delete ex.inc;
+    if(own){ex.r=own.r;ex.rest=own.rest;ex.note=own.note||'';if(num(own.inc)>0)ex.inc=num(own.inc);
+      const want=Math.max(1,num(own.s)||ex.sets.length),done=ex.sets.filter(x=>x.d).length;ex.s=want;
+      while(ex.sets.length<want)ex.sets.push({w:'',r:'',d:false});
+      while(ex.sets.length>Math.max(want,done)&&!ex.sets[ex.sets.length-1].d)ex.sets.pop()}
+    putWorkout(w);S.swap=null;render()}
   else if(act==='exdel'){const before=curWorkout(),w=curWorkout(),gone=w.ex.splice(i,1)[0];putWorkout(w);S.swap=null;S.exOpen=null;render();if(gone)undoWorkout(before,gone.n)}
   else if(act==='axclose'){S.addEx=false;render()}
   else if(act==='axopen'){S.addEx=true;render();const x=$('#axn');x&&x.focus()}
