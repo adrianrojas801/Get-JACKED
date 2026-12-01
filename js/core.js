@@ -137,6 +137,12 @@ function canonLift(n){
   for(const w of ws)for(const e of w.ex||[])if(liftKey(e.n)===k)return e.n;
   return String(n).trim().replace(/\s+/g,' ');
 }
+// The program's own entry for a lift (same day first, then the others), so a swap can bring its sets, reps and rest.
+function progEx(n,dayKey){
+  const P=PROG(),keys=[dayKey,...(P.order||[]),...Object.keys(P.days||{})].filter((k,i,a)=>k&&a.indexOf(k)===i);
+  for(const k of keys){const d=P.days&&P.days[k];if(!d)continue;const e=(d.ex||[]).find(x=>sameLift(x.n,n));if(e)return e}
+  return null;
+}
 // A session marked as an off day (lighter weights or fewer sets) on purpose. It is skipped when picking "last time"
 // and when looking for a stall, so a bad day doesn't pull the next targets down.
 const isOff=w=>!!w&&(w.off==='light'||w.off==='sets');

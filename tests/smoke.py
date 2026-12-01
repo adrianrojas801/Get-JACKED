@@ -426,6 +426,17 @@ async def main():
           const c=liftNames().filter(n=>liftKey(n)==='lat pulldown').length;delete S.workouts[D+'_y'];
           return JSON.stringify([a,b,c,canonLift(k),canonLift('  Brand new  lift ')])})()""")
         check(nm == '[true,true,1,"Lat pulldown","Brand new lift"]', "Exercise names match ignoring capitals and spaces; a swap snaps to the existing name")
+        # Swapping in a lift that's already in the program brings its own reps, rest and note; swapping back restores the slot's.
+        await page.evaluate("window.__keepOpen2=S.exOpen;S.exOpen=1;S.swap=1;render()"); await page.wait_for_timeout(200)
+        await page.fill("#swapname", "lat pulldown"); await page.click("button[data-act=swapone][data-i='1']"); await page.wait_for_timeout(300)
+        e1 = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]
+        await page.evaluate("S.swap=1;render()"); await page.wait_for_timeout(200)
+        await page.fill("#swapname", "cable curl"); await page.click("button[data-act=swapone][data-i='1']"); await page.wait_for_timeout(300)
+        e2 = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]
+        check(e1["n"] == "Lat pulldown" and e1["r"] == "8-12" and e1["rest"] == 90 and e1["note"].startswith("Once you hit")
+              and e2["n"] == "Cable curl" and e2["r"] == "10-12" and e2["rest"] == 60 and len(e2["sets"]) == 3,
+              "A swap to a lift in the program uses its own rep range, rest and note")
+        await page.evaluate("S.exOpen=window.__keepOpen2;render()"); await page.wait_for_timeout(200)
         # Off days: two sets under target on the first lift asks whether to take it easier; the choice only changes today.
         await page.evaluate("""(()=>{const w=curWorkout();window.__keepEx=clone(w.ex);window.__keepOpen=S.exOpen;const D=k=>addDays(today(),-k);
           const sq=sets=>({n:'Smith squat',s:3,r:'6-10',rest:180,sets});
