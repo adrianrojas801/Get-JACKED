@@ -77,8 +77,8 @@ label.btn{display:inline-block;border:1px solid var(--line);background:var(--chi
 .ritem{transition:background .15s}
 .ritem.dragging{background:var(--card);border-radius:var(--r-sm);box-shadow:0 8px 24px rgba(0,0,0,.18)}
 .snapimg{width:48px;height:48px;object-fit:cover;border-radius:var(--r-sm);border:1px solid var(--line)}
-.snaprow{display:grid;grid-template-columns:1fr 64px 56px 44px 32px;gap:4px;align-items:center;margin-top:6px}
-.snaprow input{padding:6px;font-size:15px}
+.snaprow{display:grid;grid-template-columns:minmax(0,1fr) 64px 56px 44px 32px;gap:4px;align-items:center;margin-top:6px}
+.snaprow input{padding:6px;font-size:15px;min-width:0;width:100%}
 .muted{color:var(--muted);font-size:13px}
 .good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 .bar{height:8px;background:var(--chip);border-radius:999px;overflow:hidden;margin:6px 0 12px}
@@ -103,7 +103,7 @@ label.btn{display:inline-block;border:1px solid var(--line);background:var(--chi
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.act{pointer-events:auto;z-index:9}
 #undo{margin-left:12px;padding:3px 10px;border-radius:999px;background:var(--card);color:var(--good);border:none;font-weight:700;font-size:13px}
-.sheet{position:fixed;left:0;right:0;bottom:0;top:max(44px,env(safe-area-inset-top));z-index:8;background:var(--bg);border-radius:20px 20px 0 0;border-top:1px solid var(--line);box-shadow:0 -10px 40px rgba(0,0,0,.35);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 16px calc(28px + env(safe-area-inset-bottom));animation:sheetup .28s var(--ease) both}
+.sheet{overflow-x:hidden;position:fixed;left:0;right:0;bottom:0;top:max(44px,env(safe-area-inset-top));z-index:8;background:var(--bg);border-radius:20px 20px 0 0;border-top:1px solid var(--line);box-shadow:0 -10px 40px rgba(0,0,0,.35);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 16px calc(28px + env(safe-area-inset-bottom));animation:sheetup .28s var(--ease) both}
 @keyframes sheetup{from{transform:translateY(40px);opacity:.001}to{transform:none;opacity:1}}
 .sheet>*{max-width:612px;margin-left:auto;margin-right:auto}
 .sheethead{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 0 10px;background:var(--bg)}

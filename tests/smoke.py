@@ -351,6 +351,9 @@ async def main():
         sent = await page.evaluate("window.__lastEstimate")
         check(sent and sent["note"] == "double chicken" and sent.get("image") and await page.is_visible("input[data-sn='0'][data-sf=n]") and not await page.is_visible("#snapsave"),
               "Send sends the photo and the optional one-line note, then the estimate comes back for review")
+        check(await page.evaluate("(()=>{const s=document.querySelector('.sheet');return s.scrollWidth<=s.clientWidth})()"), "The estimate review fits the screen without scrolling sideways")
+        check(await page.evaluate("JSON.stringify([shortNote('Counted the base bowl plus chicken.'), shortNote('word '.repeat(200)).endsWith('word…'), shortNote('word '.repeat(200)).length<=601])")
+              == '["Counted the base bowl plus chicken.",true,true]', "The estimate note shows in full; a very long one ends on a whole word")
         await page.click("button[data-act=snapadd]"); await page.wait_for_timeout(300)
         check(not await page.is_visible(".sheet") and not await page.is_visible(".campic"), "Adding closes the camera sheet")
         await page.click("button[data-act=foods]"); await page.wait_for_timeout(300)

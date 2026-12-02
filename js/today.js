@@ -177,6 +177,8 @@ async function probeEstimates(){
   try{const {data,error}=await SB.functions.invoke('food-estimate',{body:{ping:true}});if(!error&&data&&data.ready){S.sample=edgeSampler();S.imgOK=true;softRender()}}catch(e){}
   S.estBusy=false;
 }
+// The estimate's note, whole. A very long one is cut at the end of a sentence or word, never mid-word.
+function shortNote(t,max=600){t=String(t).trim();if(t.length<=max)return t;const cut=t.slice(0,max),end=Math.max(cut.lastIndexOf('. '),cut.lastIndexOf(' '));return cut.slice(0,end>max/2?end+1:max).trim()+'…'}
 async function runSnap(){
   const txt=(S.snapTxt||'').trim();
   if(!S.snapFile&&!txt){S.snap={err:'Add a photo or a description first.'};render();return}
@@ -184,7 +186,7 @@ async function runSnap(){
   try{
     const r=await S.sample.estimate({note:txt,who:eaterLine(),image:S.snapFile});
     const items=(r&&Array.isArray(r.items)?r.items:[]).slice(0,15).map(x=>({n:String((x&&x.n)||'Food').slice(0,60),c:Math.max(0,Math.round(+(x&&x.c)||0)),p:Math.max(0,r1(+(x&&x.p)||0)),q:Math.max(1,Math.round(+(x&&x.q)||1))}));
-    S.snap={items,note:String((r&&r.note)||'').slice(0,200)};
+    S.snap={items,note:shortNote((r&&r.note)||'')};
   }catch(e){
     const c=e&&e.code;
     const m={rate_limited:'You’ve used today’s estimates. Try again tomorrow, or add it by hand below.',image_rejected:'That photo couldn’t be read. Try a different one.',session_expired:'Your sign-in ran out. Sign in again.',invalid_json:'Couldn’t read the estimate. Try again.',not_configured:'Photo estimates aren’t set up yet.'};
