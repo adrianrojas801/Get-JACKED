@@ -387,7 +387,6 @@ function submitIntake(){
   if(p.age<13||p.age>90||p.ft<4||p.ft>7||p.inch>11||p.weight<80||p.weight>450)return err('Check your age, height and weight.');
   const t=calcTargets(p),s=clone(cfg()),redo=!!S.redo;
   Object.assign(s,{profile:p,program:buildProgram(p),cal:t.cal,pro:t.pro,goal:t.goal});
-  if(!redo||!s.block)s.block=today();
   if(!Array.isArray(s.presets))s.presets=clone(STARTER_PRESETS);
   if(!Array.isArray(s.foodGroups))s.foodGroups=NEW_GROUPS.slice();
   const ext={};for(const [id,k] of [['in_routine','routine'],['in_focus','focus'],['in_injury','injuries'],['in_when','when'],['in_foods','foods']]){const v=g(id).trim();if(v)ext[k]=v.slice(0,3000)}

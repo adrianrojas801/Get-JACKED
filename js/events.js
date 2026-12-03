@@ -44,7 +44,7 @@ app.addEventListener('change',e=>{
   else if(el.id==='wprog'){S.reorder=false;S.wp=el.value;wpSave(S.wd,S.wp);S.swap=null;S.exOpen=null;render()}
   else if(el.id==='liftsel'){S.lift=el.value;render()}
   else if(el.id==='goalsel'){const s=clone(cfg());s.profile=Object.assign({},s.profile,{goal:el.value});s.phaseStart=today();putSettings(s);render()}
-  else if(ds.set){const s=clone(cfg());s[ds.set]=ds.set==='block'?(el.value||null):num(el.value);putSettings(s);render()}
+  else if(ds.set){const s=clone(cfg());s[ds.set]=num(el.value);putSettings(s);render()}
   else if(ds.pre!=null&&ds.pf==='g')render();
 });
 app.addEventListener('click',e=>{
@@ -175,7 +175,6 @@ app.addEventListener('click',e=>{
   else if(act==='checkok'){const s=clone(cfg());s.checkin=weekStart(today());putSettings(s);render()}
   else if(act==='checkshow'||act==='checkhide'){S.showCheckin=act==='checkshow';render()}
   else if(act==='phase'){const p=nextPhases()[i];if(!p||!goalReached())return;const s=clone(cfg());s.profile=Object.assign({},s.profile,{goal:p.goal});s.cal=p.cal;s.pro=p.pro;s.goal=p.gw;s.phaseStart=today();putSettings(s);toast(p.label+': targets updated');render()}
-  else if(act==='newblock'){const s=clone(cfg());s.block=today();putSettings(s);render()}
   else if(act==='preadd'){const s=clone(cfg());const ps=clone(presets());ps.push({g:'Snacks',n:'New food',c:100,p:10});s.presets=ps;putSettings(s);render()}
   else if(act==='prereset'){const s=clone(cfg());delete s.presets;putSettings(s);render()}
   else if(act==='signout'){signOut()}
