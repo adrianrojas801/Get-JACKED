@@ -75,7 +75,6 @@ const liftNames=()=>{const m=new Map();for(const w of Object.values(S.workouts).
   for(const e of w.ex||[])if(setsDone(e).length&&!m.has(liftKey(e.n)))m.set(liftKey(e.n),e.n);return [...m.values()].sort()};
 const volumeOf=w=>(w.ex||[]).reduce((a,e)=>a+setsDone(e).reduce((x,s)=>x+(num(s.w)||0)*num(s.r),0),0);
 const trained=w=>!!w&&(w.ex||[]).some(e=>setsDone(e).length);
-function blockWeek(){const b=T().block;if(!b)return null;const d=Math.floor((parseKey(today())-parseKey(b))/864e5);if(d<0)return null;return (Math.floor(d/7)%8)+1}
 
 // ---------- timer ----------
 const TM={end:0,iv:null};

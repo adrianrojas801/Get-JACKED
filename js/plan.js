@@ -141,15 +141,14 @@ function viewAccount(){
 }
 function viewPlan(){
   if(S.redo)return viewIntake(true);
-  const t=T(),c=cfg(),bw=blockWeek();
+  const t=T(),c=cfg();
   let h=suggestCard()+`<div class="card"><h2>Targets</h2><div class="grid2">
     <label class="f">Calories / day<input type="number" inputmode="numeric" data-set="cal" value="${t.cal}"></label>
     <label class="f">Protein (g) / day<input type="number" inputmode="numeric" data-set="pro" value="${t.pro}"></label>
     <label class="f">Goal weight (lbs)<input type="number" inputmode="decimal" data-set="goal" value="${t.goal}"></label>
-    <label class="f">Block start date<input type="date" data-set="block" value="${t.block||''}"></label>
     <label class="f" style="grid-column:1/3">Goal<select id="goalsel">${Object.entries(GOALS).map(([v,l])=>`<option value="${v}" ${goalOf()===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label></div>
     <div class="muted" style="margin-top:6px">${esc(phaseLine())}. Changing the goal changes the weekly advice, not your targets, so update those too.</div>
-    <div class="row wrap" style="margin-top:8px"><button class="small" data-act="newblock">Start new 8-week block today</button><span class="muted">${bw?'Currently week '+bw+' of 8':'No block started'}</span></div>
+    
     <ul class="plain muted" style="margin-top:8px">${goalNotes()}</ul></div>`;
   h+=newPlanCard()+viewProgramEditor();
   // The training rules and food tips are reference material, so they stay folded away until asked for.

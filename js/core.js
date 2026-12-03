@@ -29,7 +29,7 @@ function titled(id,title,text){const on=!!(S.info&&S.info[id]);return `<div clas
 // ---------- state ----------
 const S={db:null,days:{},workouts:{},settings:{},tab:'today',dk:today(),wd:today(),wp:null,note:null,lift:null,swap:null,addEx:false,copied:false,needRender:false,known:{},ready:{},boot:true,loaded:false};
 const cfg=()=>S.settings||{};
-const T=()=>({cal:num(cfg().cal)||2600,pro:num(cfg().pro)||160,goal:num(cfg().goal)||173,block:cfg().block||null});
+const T=()=>({cal:num(cfg().cal)||2600,pro:num(cfg().pro)||160,goal:num(cfg().goal)||173});
 const presets=()=>Array.isArray(cfg().presets)?cfg().presets:(isLegacy()?DEFAULT_PRESETS:STARTER_PRESETS);
 
 // ---------- saving ----------
