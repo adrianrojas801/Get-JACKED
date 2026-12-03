@@ -166,6 +166,29 @@ function offCard(w,k){
     <div class="row wrap"><button class="small primary" data-act="offday" data-v="light">Lighter weight</button><button class="small" data-act="offday" data-v="sets">Fewer sets</button><button class="small" data-act="offday" data-v="no">Keep going</button></div>
     <div class="muted" style="margin-top:6px">Lighter: about 10% off the heavy lifts, same reps. Fewer sets: one less set on each exercise left. Either way, next time aims from your last normal session.</div></div>`;
 }
+// ---------- warm-ups ----------
+// Before the first set of a heavy lift (program rest 2:00+), show warm-up sets worked out from today's first target:
+// about 50% × 8 and 70% × 5, plus 85% × 2 once the work set is 150+. If an earlier heavy lift today already worked the
+// same main muscle, one set at about 70% is enough. Warm-ups are never logged.
+function warmStep(e,v){const bar=plateBar(e),st=num(e.inc)>0?num(e.inc):5;let x=Math.round(v/st+1e-9)*st;if(bar&&x<bar)x=bar;return x}
+function warmupFor(w,i,tw){
+  const e=w.ex[i];if(!heavyEx(e)||!(tw>0))return null;
+  const main=(musFor(e.n)||{p:[]}).p;
+  const primed=w.ex.slice(0,i).some(x=>heavyEx(x)&&(musFor(x.n)||{p:[]}).p.some(k=>main.includes(k)));
+  const plan=primed?[[.7,5]]:tw>=150?[[.5,8],[.7,5],[.85,2]]:[[.5,8],[.7,5]];
+  const pe={n:e.n,note:exNote(w,e),inc:e.inc},out=[];
+  for(const [f,r] of plan){const v=warmStep(pe,tw*f);if(v>0&&v<tw&&(!out.length||v>out[out.length-1].w))out.push({w:v,r})}
+  return out.length?out:null;
+}
+function warmPlates(e,v){const bar=plateBar(e);if(bar==null)return '';if(bar&&v===bar)return 'just the bar';const p=platesFor(v,bar);return p?p.join(' + ')+' each side':''}
+function warmLine(w,i,tg){
+  const e=w.ex[i];if(!heavyEx(e)||e.sets.some(s=>s.d))return '';
+  const tw=tg&&tg[0]?num(tg[0].w):null;
+  if(!tg)return `<div class="warm"><b>Warm-up</b> <span class="muted">(don’t log)</span><div>2 light sets: about half, then three-quarters of your working weight.</div></div>`;
+  const steps=warmupFor(w,i,tw);if(!steps)return '';
+  const pe={n:e.n,note:exNote(w,e)};
+  return `<div class="warm"><b>Warm-up</b> <span class="muted">(don’t log)</span>${steps.map(x=>{const p=warmPlates(pe,x.w);return `<div>${x.w} × ${x.r}${p?` <span class="muted">· ${p}</span>`:''}</div>`}).join('')}</div>`;
+}
 function offHint(e,tg){
   if(!heavyEx(e))return 'Off day: same weight. A rep or two fewer is fine.';
   return `<span class="warn">Off day: about 10% lighter today${tg&&tg[0]&&tg[0].w?` (${tg[0].w} lbs)`:''}, same reps.</span>`;
@@ -201,7 +224,7 @@ function exCard(w,id,i,open){
   let h=`<div class="card exopen ${done===e.sets.length?'exdone':''}"><div class="row between"><div class="grow"><b>${tag}${esc(e.n)}</b><div class="muted">${e.sets.length} × ${esc(e.r)} · rest ${Math.floor(restOf(w,e)/60)}:${pad(restOf(w,e)%60)}</div></div>${exFig(e.n)}<button class="small" data-act="swap" data-i="${i}">Swap</button></div>`;
   {const nt=exNote(w,e);if(nt)h+=`<div class="muted" style="margin-top:4px">${esc(nt)}</div>`}
   if(S.swap===i)h+=`<div class="banner"><label class="f">Replace with<input id="swapname" value="${esc(e.n)}"></label><div class="row wrap" style="margin-top:8px"><button class="small" data-act="swapone" data-i="${i}">Today only</button>${e.ti!=null?`<button class="small primary" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`;
-  h+=`<div class="muted" style="margin-top:6px">${last?`Last (${short(last.date)}): `+last.sets.map(s=>`${num(s.w)??'BW'}×${s.r}`).join(' · '):'No history yet.'}</div><div class="hint">${offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall)}</div>${tg?`<div class="target">Today: <b>${targetText(tg)}</b></div>`:''}<div class="setlist">`;
+  h+=`<div class="muted" style="margin-top:6px">${last?`Last (${short(last.date)}): `+last.sets.map(s=>`${num(s.w)??'BW'}×${s.r}`).join(' · '):'No history yet.'}</div><div class="hint">${offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall)}</div>${tg?`<div class="target">Today: <b>${targetText(tg)}</b></div>`:''}${warmLine(w,i,tg)}<div class="setlist">`;
   e.sets.forEach((s,j)=>{
     // The set you're on gets big − / + controls and a wide Done button. The others stay as compact rows you can still edit.
     if(j===now)h+=`<div class="setnow"><div class="setlabel">Set ${j+1} of ${e.sets.length}</div><div class="stps">${stepper(j,'w',s,'lbs',5)}${stepper(j,'r',s,'reps',1)}</div><div class="plates" id="pl${i}" data-j="${j}">${platesLine(w,i,j)}</div><button class="primary big" data-act="setdone" data-i="${i}" data-j="${j}">Done</button></div>`;

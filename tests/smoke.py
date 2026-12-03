@@ -440,6 +440,16 @@ async def main():
               and e2["n"] == "Cable curl" and e2["r"] == "10-12" and e2["rest"] == 60 and len(e2["sets"]) == 3,
               "A swap to a lift in the program uses its own rep range, rest and note")
         await page.evaluate("S.exOpen=window.__keepOpen2;render()"); await page.wait_for_timeout(200)
+        # Warm-ups: heavy lifts get a ladder from today's target; a second heavy lift for the same muscle gets one set; light lifts get none.
+        wu = await page.evaluate("""(()=>{const st=()=>[{w:'',r:'',d:false}];
+          const w={prog:'zz',ex:[{n:'Smith squat',rest:180,sets:st()},{n:'Hack squat',rest:180,sets:st()},{n:'Leg curl',rest:90,sets:st()},{n:'Seated DB shoulder press',rest:150,sets:st()}]};
+          const f=(i,t)=>JSON.stringify(warmupFor(w,i,t));
+          return [f(0,175),f(1,140),f(2,100),f(3,50),warmPlates({n:'Smith squat'},90),warmLine(w,0,[{w:175,r:6}]).includes('90 × 8'),warmLine(w,0,null).includes('2 light sets'),
+            fixedNote({rest:150,note:'Bench on notch 4. Warm up 25s a side × 10 first (don’t log it). Log total: plates on both sides + 25 lb bar.'}),
+            fixedNote({rest:90,note:'Alternating arms. Warm up with 30s first (don’t log it). Log per dumbbell.'}).includes('Warm up')]})()""")
+        check(wu == ['[{"w":90,"r":8},{"w":125,"r":5},{"w":150,"r":2}]', '[{"w":100,"r":5}]', 'null', '[{"w":25,"r":8},{"w":35,"r":5}]',
+                     '25 + 5 + 2.5 each side', True, True, 'Bench on notch 4. Log total: plates on both sides + 25 lb bar.', True],
+              "Warm-ups: a ladder from today's target on the first heavy lift, one set on the next for the same muscle, none on light lifts")
         # Off days: two sets under target on the first lift asks whether to take it easier; the choice only changes today.
         await page.evaluate("""(()=>{const w=curWorkout();window.__keepEx=clone(w.ex);window.__keepOpen=S.exOpen;const D=k=>addDays(today(),-k);
           const sq=sets=>({n:'Smith squat',s:3,r:'6-10',rest:180,sets});

@@ -107,11 +107,14 @@ const foodGroups=()=>Array.isArray(cfg().foodGroups)?cfg().foodGroups:NEW_GROUPS
 // Someone with no history and no program is new: they get the intake form.
 // A saved program keeps its own copy of each note, so reworded notes in the code above have to be applied to it once.
 const NOTE_FIXES={'Once you hit 10 on all 3 sets, go up a plate.':'Once you hit 10 on all 3 sets, go up 15 lbs (one pin hole).'};
+// Heavy lifts show their own warm-up sets now, so a warm-up sentence in their note would disagree with it.
+const WARM_NOTE=/\s*(Warm up\b[^.]*\.|Do a warm-up set first[^.]*\.|Do 1–2 light warm-up sets first[^.]*\.)/g;
+function fixedNote(e){let n=e.note||'';if(NOTE_FIXES[n])n=NOTE_FIXES[n];if(num(e.rest)>=120)n=n.replace(WARM_NOTE,'').trim();return n}
 function fixOldNotes(){
   const pr=cfg().program;if(!pr||!pr.days)return;let hit=false;
-  for(const d of Object.values(pr.days))for(const e of d.ex||[])if(e.note&&NOTE_FIXES[e.note])hit=true;
+  for(const d of Object.values(pr.days))for(const e of d.ex||[])if(e.note&&fixedNote(e)!==e.note)hit=true;
   if(!hit)return;
-  const s=clone(cfg());for(const d of Object.values(s.program.days))for(const e of d.ex||[])if(e.note&&NOTE_FIXES[e.note])e.note=NOTE_FIXES[e.note];
+  const s=clone(cfg());for(const d of Object.values(s.program.days))for(const e of d.ex||[])if(e.note)e.note=fixedNote(e);
   putSettings(s);
 }
 function ensureProgram(){
@@ -147,7 +150,7 @@ function calcTargets(p){
 // ---------- intake: program ----------
 // Planet Fitness equipment only (Smith machine, cables, machines, dumbbells; no free barbell rack).
 // About 10–20 hard sets per muscle per week, compounds first, 2–3 min rest on compounds, 90 s on isolation.
-const WU='Do 1–2 light warm-up sets first (don’t log them). ';
+const WU=''; // heavy lifts show their own warm-up sets
 const SM='Log total weight: plates plus the bar.';
 function X(n,s,r,rest,note){const e={n,s,r,rest};if(note)e.note=note;return e}
 const DAYLIB={
