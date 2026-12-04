@@ -442,9 +442,13 @@ async def main():
         # Names match ignoring capitals and spaces, and a typed swap snaps to the spelling already in use.
         nm = await page.evaluate("""(()=>{const k='lat  pulldown ';const a=!!lastFor(k,today(),wid(today(),'a')),b=liftHistory(k,today()).length>0;
           const D=addDays(today(),-1);S.workouts[D+'_y']={date:D,prog:'y',ex:[{n:'LAT PULLDOWN',sets:[{w:100,r:8,d:true}]}]};
-          const c=liftNames().filter(n=>liftKey(n)==='lat pulldown').length;delete S.workouts[D+'_y'];
-          return JSON.stringify([a,b,c,canonLift(k),canonLift('  Brand new  lift ')])})()""")
-        check(nm == '[true,true,1,"Lat pulldown","Brand new lift"]', "Exercise names match ignoring capitals and spaces; a swap snaps to the existing name")
+          const c=liftNames().filter(n=>sameLift(n,'lat pulldown')).length;
+          S.workouts[D+'_y'].ex.push({n:'Smith bent-over row',sets:[{w:135,r:8,d:true}]},{n:'Pull-ups',sets:[{w:'',r:8,d:true}]},{n:'DB shoulder press',sets:[{w:40,r:8,d:true}]});
+          const e=[canonLift('smith bent over row'),canonLift('pullup'),canonLift('Dumbbell shoulder press'),!!lastFor('smith  bent over rows',today(),wid(today(),'a')),
+            sameLift('Chest press machine','Chest press'),sameLift('Hack squat','Smith squat'),sameLift('Cable cross','Cable crossover')];delete S.workouts[D+'_y'];
+          return JSON.stringify([a,b,c,canonLift(k),canonLift('  Brand new  lift '),...e])})()""")
+        check(nm == '[true,true,1,"Lat pulldown","Brand new lift","Smith bent-over row","Pull-ups","DB shoulder press",true,true,false,false]',
+              "Exercise names match ignoring capitals, spaces, hyphens, plurals, 'machine' and DB; a swap snaps to the existing name")
         # Swapping in a lift that's already in the program brings its own reps, rest and note; swapping back restores the slot's.
         await page.evaluate("window.__keepOpen2=S.exOpen;S.exOpen=1;S.swap=1;render()"); await idle(page, 200)
         await page.fill("#swapname", "lat pulldown"); await page.click("button[data-act=swapone][data-i='1']"); await idle(page, 300)
