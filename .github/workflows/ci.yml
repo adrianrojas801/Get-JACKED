@@ -9,46 +9,37 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Each job shows up as its own line (✓ / ✗) in the PR's checks list. main's
+# Each job shows up as its own line (✓ / ✗) in the PR's checks list, and each check inside a job as its own step. main's
 # ruleset requires only "Merge gate", which passes when every other job passed.
 # When you add a job, add it to the gate's `needs` list.
 
 jobs:
-  syntax:
-    name: JavaScript syntax
+  # The quick checks share one runner: each was ~10 s of work behind its own runner start-up.
+  # Every step still runs (later steps run even if an earlier one fails) and shows on its own line.
+  checks:
+    name: Checks (syntax, functions, SQL, database, secrets)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Check the app's scripts, config.js and sw.js
-        run: node tests/check_syntax.js | tee -a "$GITHUB_STEP_SUMMARY"
-
-  functions:
-    name: Edge Functions
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Type-check the Edge Functions
-        run: deno check supabase/functions/*/index.ts
-
-  sql:
-    name: SQL migrations
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install pglast
-      - name: Parse, RLS on every table, no anon grants, file naming
+      - name: JavaScript syntax (app scripts, config.js, sw.js)
+        if: ${{ !cancelled() }}
+        run: node tests/check_syntax.js | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Type-check the Edge Functions
+        if: ${{ !cancelled() }}
+        run: deno check supabase/functions/*/index.ts
+      - name: SQL migrations (parse, RLS on every table, no anon grants, file naming)
+        if: ${{ !cancelled() }}
         run: |
           {
             echo "### SQL migrations"
@@ -57,16 +48,18 @@ jobs:
           set -o pipefail
           python tests/check_sql.py | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-
-  db:
-    name: Database rules
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
       # ubuntu-latest comes with PostgreSQL installed (not running). The test starts a throwaway copy.
-      - name: Migrations re-run cleanly, RLS and functions behave
+      - name: Database rules (migrations re-run cleanly, RLS and functions behave)
+        if: ${{ !cancelled() }}
         run: python3 tests/check_db.py
+      - name: No secret keys committed
+        if: ${{ !cancelled() }}
+        run: |
+          if grep -RInE "sb_secret_[A-Za-z0-9_-]{10,}|sk-ant-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\." --exclude-dir=.git --exclude-dir=vendor . ; then
+            echo "::error::Possible secret found in the repo. Remove it and rotate the key."
+            exit 1
+          fi
+          echo "No secret keys found." >> "$GITHUB_STEP_SUMMARY"
 
   smoke:
     name: Smoke test
@@ -86,24 +79,10 @@ jobs:
       - name: Sign-in, save, import, reload, all tabs
         run: python3 tests/smoke.py
 
-  secrets:
-    name: Secret scan
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - name: No secret keys committed
-        run: |
-          if grep -RInE "sb_secret_[A-Za-z0-9_-]{10,}|sk-ant-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\." --exclude-dir=.git --exclude-dir=vendor . ; then
-            echo "::error::Possible secret found in the repo. Remove it and rotate the key."
-            exit 1
-          fi
-          echo "No secret keys found." >> "$GITHUB_STEP_SUMMARY"
-
   gate:
     name: Merge gate
     if: always()
-    needs: [syntax, functions, sql, db, smoke, secrets]
+    needs: [checks, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
