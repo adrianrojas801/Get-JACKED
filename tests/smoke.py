@@ -37,7 +37,7 @@ async def idle(page, ms):
     except Exception:
         pass
 
-# For animations (smooth scroll, sheet slide): wait until the condition the next check tests is true, capped at the old wait.
+# For animations (smooth scroll, sheet slide) and photo shrinking: wait until the condition the next check tests is true, capped at the old wait.
 async def until(page, js, ms):
     try:
         await page.wait_for_function("() => " + js, timeout=ms, polling=25)
@@ -360,10 +360,10 @@ async def main():
               "The Food card shows a camera button and Add foods once estimates are ready")
         cam_png = __import__("base64").b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
         await page.evaluate("window.__lastEstimate = null")
-        await page.set_input_files("#camfile", {"name": "plate.png", "mimeType": "image/png", "buffer": cam_png}); await idle(page, 300)
+        await page.set_input_files("#camfile", {"name": "plate.png", "mimeType": "image/png", "buffer": cam_png}); await until(page, "!!document.querySelector('.campic')", 3000)
         check(await page.is_visible(".campic") and await page.is_visible("button[data-act=snap]") and not await page.evaluate("window.__lastEstimate"),
               "Taking a photo shows it with Send and Retake, and nothing is sent yet")
-        await page.fill("#camnote", "double chicken"); await page.click("button[data-act=snap]"); await idle(page, 600)
+        await page.fill("#camnote", "double chicken"); await page.click("button[data-act=snap]"); await until(page, "!!window.__lastEstimate && !!document.querySelector(\"input[data-sn='0'][data-sf=n]\")", 3000)
         sent = await page.evaluate("window.__lastEstimate")
         check(sent and sent["note"] == "double chicken" and sent.get("image") and await page.is_visible("input[data-sn='0'][data-sf=n]") and not await page.is_visible("#snapsave"),
               "Send sends the photo and the optional one-line note, then the estimate comes back for review")
@@ -545,7 +545,8 @@ async def main():
         await page.evaluate("document.body.style.minHeight = ''")
         png = __import__("base64").b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
         for stamp in ("a", "b"):
-            await page.set_input_files("#photofile", {"name": f"{stamp}.png", "mimeType": "image/png", "buffer": png}); await idle(page, 500)
+            await page.set_input_files("#photofile", {"name": f"{stamp}.png", "mimeType": "image/png", "buffer": png})
+            await until(page, f"(window.__lastUpload || {{}}).path?.includes('_front_') && document.querySelectorAll('.pcompare img').length >= {1 if stamp == 'a' else 2}", 3000)
         up = await page.evaluate("window.__lastUpload")
         check(up["path"].startswith(f"u1/{ago(0)}_front_") and up["path"].endswith(".jpg") and up["type"] == "image/jpeg"
               and await page.locator(".pcompare img").count() == 2,
