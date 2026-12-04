@@ -465,6 +465,13 @@ async def main():
         check(await page.evaluate("JSON.stringify(targetOf(curWorkout(),wid(today(),'a'),curWorkout().ex[1]).tg.map(t=>t.w))") == "[40,40]", "Isolation lifts keep their weight on a lighter day")
         await page.click("#undo"); await page.wait_for_timeout(300)
         check(not (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']")).get("off"), "Undo takes the off day back")
+        ramp = await page.evaluate("""(() => { const w=curWorkout(),D=n=>addDays(today(),-n),bp=sets=>({n:'Smith bench press',s:3,r:'8-10',rest:150,sets});
+          const keep=S.workouts[D(7)+'_x'],ex=w.ex;
+          S.workouts[D(7)+'_x']={date:D(7),prog:'x',ex:[bp([{w:95,r:8,d:true},{w:115,r:8,d:true},{w:115,r:8,d:true}])]};
+          w.ex=[bp([{w:95,r:9,d:true},{w:'',r:'',d:false},{w:'',r:'',d:false}])];const a=setDefault(w,0,1).w,pa=platesLine(w,0,1);
+          w.ex[0].sets[0].w=85;const b=setDefault(w,0,1).w;w.ex[0].sets=[{w:115,r:9,d:true},{w:115,r:9,d:true},{w:'',r:'',d:false}];const c=setDefault(w,0,2).w;
+          S.workouts[D(7)+'_x']=keep;w.ex=ex;return JSON.stringify([a,pa,b,c])})()""")
+        check(ramp == '[115,"25 lb bar + 45 each side",105,115]', "When the plan steps up between sets (95 then 115), the next set, Done and the plates use 115, and a change you made shifts it")
         await page.click("button[data-act=offday][data-v=sets]"); await page.wait_for_timeout(300)
         w = await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']")
         check(w.get("off") == "sets" and [len(e["sets"]) for e in w["ex"]] == [2, 1],

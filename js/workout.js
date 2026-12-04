@@ -198,9 +198,12 @@ function exNote(w,e){const te=e.ti!=null&&dayOf(w.prog)&&dayOf(w.prog).ex[e.ti];
 function platesLine(w,i,j){const e=w.ex[i],s=e.sets[j];if(!s)return '';const v=s.w===''?setDefault(w,i,j).w:s.w;return platesText({n:e.n,note:exNote(w,e)},v)}
 function refreshPlates(w,i,j){const el=app.querySelector(`#pl${i}`);if(el&&+el.dataset.j===j)el.textContent=platesLine(w,i,j)}
 function setDefault(w,i,j){
-  const ex=w.ex[i],t=(targetOf(w,wid(w.date,w.prog),ex).tg||[])[j],prev=j>0?ex.sets[j-1]:null,pw=prev&&prev.d&&num(prev.w)!=null?num(prev.w):null;
+  const ex=w.ex[i],tg=targetOf(w,wid(w.date,w.prog),ex).tg||[],t=tg[j],pt=tg[j-1],prev=j>0?ex.sets[j-1]:null,pw=prev&&prev.d&&num(prev.w)!=null?num(prev.w):null;
+  // A weight you changed on the last set carries over. When the plan steps up between sets (95 then 115), the step is kept:
+  // the last set done at its target means this set's target, and a change you made shifts it by the same amount.
+  let W=pw!=null?(t&&t.w&&pt&&pt.w?Math.max(0,t.w+pw-pt.w):pw):(t&&t.w?t.w:'');
   // On a lighter off day the heavier weight from before doesn't carry over; a weight you lowered yourself does.
-  let W=pw!=null?pw:(t&&t.w?t.w:'');if(offLight(w,ex)&&t&&t.w&&pw!=null)W=Math.min(pw,t.w);
+  if(offLight(w,ex)&&t&&t.w&&pw!=null)W=Math.min(W,t.w);
   return {w:W,r:t?t.r:(prev&&prev.d?num(prev.r):'')};
 }
 // Which exercise to open after finishing a set: the superset partner, else stay until it's done, else the next one with sets left.
