@@ -25,7 +25,7 @@ New to the repo? Read **Start here**, then **How the app works**. Rules for comm
 | `supabase/functions/` | Three optional server functions: `food-estimate`, `send-reminders` and `rest-alert`. |
 | `tests/` | Syntax, SQL, database-rules and browser smoke tests. |
 | `docs/EVIDENCE.md` | The research or practice behind every coaching rule. |
-| `.github/workflows/` | `ci.yml` (every PR), `deploy.yml` (after CI passes on `main`), `labeler.yml`. |
+| `.github/workflows/` | `ci.yml` (every PR), `deploy.yml` (after CI passes on `main`). |
 
 The scripts in `js/` share one global scope and load in this order, so a file can only use what earlier files define at load time:
 

@@ -79,6 +79,40 @@ jobs:
       - name: Sign-in, save, import, reload, all tabs
         run: python3 tests/smoke.py
 
+  # Path labels (app, database, ci, docs) from the files a PR changes. This replaced a separate
+  # pull_request_target workflow that GitHub stopped starting. Not part of the merge gate.
+  labels:
+    name: Path labels
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Label the PR by the paths it changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename')
+          want=""
+          echo "$files" | grep -qE '^(index\.html|sw\.js|config\.js|manifest\.webmanifest|css/|js/|vendor/|icons/)' && want="$want app"
+          echo "$files" | grep -qE '^supabase/' && want="$want database"
+          echo "$files" | grep -qE '^(\.github/|tests/)' && want="$want ci"
+          echo "$files" | grep -qE '\.md$' && want="$want docs"
+          have=$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
+          for l in app database ci docs; do
+            if echo " $want " | grep -q " $l "; then
+              echo "$have" | grep -qx "$l" || gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=$l" > /dev/null
+            elif echo "$have" | grep -qx "$l"; then
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/$l" > /dev/null
+            fi
+          done
+          echo "Labels:${want:- none}" >> "$GITHUB_STEP_SUMMARY"
+
   gate:
     name: Merge gate
     if: always()

@@ -41,8 +41,7 @@ Instructions for any AI assistant working in this repo. Follow them exactly.
 | `supabase/migrations/` | All schema changes, as `YYYYMMDDHHMMSS_short_name.sql` (`20261113000000_init.sql` is the base) |
 | `supabase/config.toml` | Minimal CLI project file. Never run `supabase config push`: auth settings are managed by the Deploy workflow. |
 | `tests/` | `check_syntax.js`, `check_sql.py`, `check_db.py` (with `db/supabase_shim.sql`), `smoke.py` with `mock-supabase.js` |
-| `.github/workflows/` | `ci.yml` (every PR and `main`), `deploy.yml` (Supabase migrations and auth settings after CI passes on `main`) and `labeler.yml` (path labels on PRs) |
-| `.github/labeler.yml` | Which paths get the `app`, `database`, `ci` and `docs` labels |
+| `.github/workflows/` | `ci.yml` (every PR and `main`; its Path labels job adds the `app`, `database`, `ci` and `docs` labels), `deploy.yml` (Supabase migrations and auth settings after CI passes on `main`) |
 | `README.md` | Human setup guide |
 
 ## Architecture you must preserve
