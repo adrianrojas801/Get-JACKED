@@ -126,8 +126,11 @@ function getWorkout(date,prog){
 }
 function putWorkout(w,delay=0){w.updated=Date.now();const id=wid(w.date,w.prog);S.workouts[id]=w;save('workouts/'+id,w,delay)}
 function curWorkout(){return getWorkout(S.wd,S.wp)}
-// Exercise names match ignoring capitals and extra spaces, so "seated cable row" shares history with "Seated cable row".
-const liftKey=n=>String(n||'').trim().replace(/\s+/g,' ').toLowerCase();
+// Exercise names match ignoring capitals, spaces, hyphens and other punctuation, plurals, "machine" and "DB" vs "dumbbell",
+// so "smith bent over row" shares history with "Smith bent-over row" and "pullups" with "Pull-up".
+const LIFT_WORD={db:'dumbbell',dbs:'dumbbell',machine:'',the:''};
+const liftKey=n=>String(n||'').toLowerCase().replace(/&/g,' and ').split(/[^a-z0-9]+/).filter(Boolean)
+  .map(w=>w in LIFT_WORD?LIFT_WORD[w]:w.length>2&&/[^s]s$/.test(w)?w.slice(0,-1):w).join('');
 const sameLift=(a,b)=>liftKey(a)===liftKey(b);
 // A typed name snaps to the spelling already in use (the program first, then the most recent logged workout).
 function canonLift(n){
