@@ -27,6 +27,22 @@ def write_summary(errors):
         f.write("\n".join(lines) + "\n")
 
 
+# Instead of sleeping a fixed time after each tap, wait until the app has settled: a short beat for the render, then
+# until no save is waiting or in flight (this also covers the ~700 ms typing debounce). The old fixed wait is the cap.
+IDLE_JS = "() => typeof pending === 'undefined' || Object.values(pending).every(p => !p.dirty && !p.inflight)"
+async def idle(page, ms):
+    await page.wait_for_timeout(min(ms, 25))
+    try:
+        await page.wait_for_function(IDLE_JS, timeout=max(ms, 1500), polling=25)
+    except Exception:
+        pass
+
+# For animations (smooth scroll, sheet slide): wait until the condition the next check tests is true, capped at the old wait.
+async def until(page, js, ms):
+    try:
+        await page.wait_for_function("() => " + js, timeout=ms, polling=25)
+    except Exception:
+        pass
 async def new_page(browser, errors, seed=None, board=None):
     ctx = await browser.new_context(viewport={"width": 390, "height": 844})
     for key, rows in (("mockdocs", seed), ("mockboard", board)):
@@ -42,7 +58,7 @@ async def new_page(browser, errors, seed=None, board=None):
 
 async def sign_in(page):
     await page.fill("#lem", "test@example.com"); await page.fill("#lpw", "pw12345678")
-    await page.click("#lbtn"); await page.wait_for_timeout(700)
+    await page.click("#lbtn"); await idle(page, 700)
 
 
 async def settings(page):
@@ -56,23 +72,23 @@ async def main():
 
         # ---- a new person ----
         page = await new_page(browser, errors)
-        await page.goto(URL); await page.wait_for_timeout(400)
+        await page.goto(URL); await idle(page, 400)
         check(await page.evaluate("document.body.classList.contains('signedout')"), "Opens on the sign-in screen")
 
         await page.fill("#lem", "test@example.com"); await page.fill("#lpw", "wrong")
-        await page.click("#lbtn"); await page.wait_for_timeout(200)
+        await page.click("#lbtn"); await idle(page, 200)
         check("Wrong email or password" in await page.inner_text("#aerr"), "Wrong password shows an error")
 
-        await page.fill("#lpw", "pw12345678"); await page.click("#lbtn"); await page.wait_for_timeout(700)
+        await page.fill("#lpw", "pw12345678"); await page.click("#lbtn"); await idle(page, 700)
         check(not await page.evaluate("document.body.classList.contains('signedout')"), "Correct password signs in")
         check("Saved" in await page.inner_text("#status"), "Data finishes loading")
 
         check("set up your plan" in (await page.inner_text("#app")).lower()
               and not await page.is_visible("#nav"), "New person sees the intake form, without the tabs")
-        await page.click("#me"); await page.wait_for_timeout(150)
+        await page.click("#me"); await idle(page, 150)
         check("Sign out" in await page.inner_text("#app"), "Account menu opens during setup (so you can sign out)")
-        await page.click("button[data-act=meback]"); await page.wait_for_timeout(150)
-        await page.click("button[data-act=intake]"); await page.wait_for_timeout(150)
+        await page.click("button[data-act=meback]"); await idle(page, 150)
+        await page.click("button[data-act=intake]"); await idle(page, 150)
         check("Fill in" in await page.inner_text("#in_err"), "Intake asks for missing answers")
 
         await page.select_option("#in_sex", "m"); await page.fill("#in_age", "23")
@@ -80,7 +96,7 @@ async def main():
         await page.select_option("#in_goal", "cut"); await page.select_option("#in_act", "low")
         await page.select_option("#in_days", "4"); await page.select_option("#in_exp", "new")
         await page.fill("#in_routine", "Mon: bench 3x8 at 185, rows 3x10"); await page.fill("#in_focus", "Bigger chest")
-        await page.click("button[data-act=intake]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=intake]"); await idle(page, 300)
         reqs = await page.evaluate("window.__reqs")
         check(len(reqs) == 1 and reqs[0]["answers"]["routine"].startswith("Mon: bench") and reqs[0]["answers"]["goal"]
               and "intakePending" not in await settings(page), "Intake answers are sent as a request")
@@ -102,71 +118,71 @@ async def main():
               "A new person gets a short checklist in the coach style")
 
         await page.click("button[data-act=quick]")
-        await page.click("button[data-act=foods]"); await page.wait_for_timeout(400)
+        await page.click("button[data-act=foods]"); await idle(page, 400)
         check("snap or describe" not in (await page.inner_text(".sheet")).lower(), "Photo estimates stay hidden until they're set up")
         check(await page.locator("#camfile").count() == 0, "The camera button stays hidden until they're set up")
-        await page.click("button[data-act=sheetx]"); await page.wait_for_timeout(200)
-        await page.fill("input[data-day=weight]", "170.2"); await page.wait_for_timeout(1500)
+        await page.click("button[data-act=sheetx]"); await idle(page, 200)
+        await page.fill("input[data-day=weight]", "170.2"); await idle(page, 1500)
         docs = await page.evaluate("JSON.stringify(window.__docs)")
         check("170.2" in docs and '"food":[{' in docs, "Quick-add food and weight save")
 
-        await page.click("nav button[data-tab=plan]"); await page.wait_for_timeout(200)
+        await page.click("nav button[data-tab=plan]"); await idle(page, 200)
         check("Mom" not in await page.inner_text("#app") and "Pozole" not in await page.inner_text("#app"),
               "Plan tab has none of Pablo's personal notes")
         await page.click("tr.tdy select", timeout=3000)
         check(True, "Today's row in the weekly split can be tapped")
         await page.click("details.pday summary")
         await page.fill("input[data-pd=upA][data-pe='0'][data-pf=n]", "DB bench press")
-        await page.select_option("select[data-sched='3']", "loB"); await page.wait_for_timeout(1000)
+        await page.select_option("select[data-sched='3']", "loB"); await idle(page, 1000)
         s = await settings(page)
         check(s["program"]["days"]["upA"]["ex"][0]["n"] == "DB bench press" and s["program"]["sched"][3] == "loB",
               "Program editor saves an exercise rename and a split change")
-        await page.click("button[data-act=pexadd][data-k=upA]"); await page.wait_for_timeout(200)
+        await page.click("button[data-act=pexadd][data-k=upA]"); await idle(page, 200)
         s = await settings(page)
         check(s["program"]["days"]["upA"]["ex"][-1]["n"] == "New exercise", "Program editor adds an exercise")
 
-        await page.click("nav button[data-tab=workout]"); await page.wait_for_timeout(200)
-        await page.select_option("#wprog", "upA"); await page.wait_for_timeout(200)
+        await page.click("nav button[data-tab=workout]"); await idle(page, 200)
+        await page.select_option("#wprog", "upA"); await idle(page, 200)
         check("db bench press" in (await page.inner_text("#app")).lower(), "Workout uses the edited program")
         await page.evaluate("""() => { const w = curWorkout(); w.ex[0].ss = 'A'; w.ex[1].ss = 'A'; putWorkout(w); render(); }""")
-        await page.wait_for_timeout(200)
+        await idle(page, 200)
         check(await page.locator(".tag[data-act=sstoggle]").count() >= 2 and await page.locator(".tag.off").count() == 0, "Superset badges show on both exercises")
         open_before = await page.evaluate("S.exOpen")
-        await page.click(".tag[data-act=sstoggle] >> nth=0"); await page.wait_for_timeout(300)
+        await page.click(".tag[data-act=sstoggle] >> nth=0"); await idle(page, 300)
         check(await page.locator(".tag.off").count() >= 2 and await page.evaluate("curWorkout().ssOff.join()") == "A"
               and await page.evaluate("nextOpen(curWorkout(), 0)") == 0, "Tapping the badge turns the superset off for the day")
         check(await page.evaluate("S.exOpen") == open_before, "Tapping the badge did not open the exercise")
-        await page.click(".tag[data-act=sstoggle] >> nth=0"); await page.wait_for_timeout(300)
+        await page.click(".tag[data-act=sstoggle] >> nth=0"); await idle(page, 300)
         check(await page.locator(".tag.off").count() == 0 and await page.evaluate("nextOpen(curWorkout(), 0)") == 1, "Tapping it again turns the superset back on")
         await page.evaluate("const w = curWorkout(); w.ex[0].rest = 45; putWorkout(w)")
         check(await page.evaluate("restOf(curWorkout(), curWorkout().ex[0])") == 45, "Inside a superset the short rest stays")
-        await page.click(".tag[data-act=sstoggle] >> nth=0"); await page.wait_for_timeout(300)
+        await page.click(".tag[data-act=sstoggle] >> nth=0"); await idle(page, 300)
         check(await page.evaluate("restOf(curWorkout(), curWorkout().ex[0])") == 120, "With the superset off, the exercise rests at least 2:00")
-        await page.click(".tag[data-act=sstoggle] >> nth=0"); await page.wait_for_timeout(300)
-        await page.evaluate("S.wp = null; render()"); await page.wait_for_timeout(200)
+        await page.click(".tag[data-act=sstoggle] >> nth=0"); await idle(page, 300)
+        await page.evaluate("S.wp = null; render()"); await idle(page, 200)
         check(await page.input_value("#wprog") == "upA", "The session picked for the day is still there when you come back")
-        await page.evaluate("S.wd = '2000-01-05'; S.wp = wpFor(S.wd); render()"); await page.wait_for_timeout(200)
+        await page.evaluate("S.wd = '2000-01-05'; S.wp = wpFor(S.wd); render()"); await idle(page, 200)
         check(await page.input_value("#wprog") != "upA" or await page.evaluate("schedOn('2000-01-05')") == "upA",
               "Another day is not affected by the pick")
-        await page.evaluate("S.wd = today(); S.wp = wpFor(S.wd); render()"); await page.wait_for_timeout(200)
+        await page.evaluate("S.wd = today(); S.wp = wpFor(S.wd); render()"); await idle(page, 200)
 
-        await page.click("nav button[data-tab=plan]"); await page.wait_for_timeout(200)
+        await page.click("nav button[data-tab=plan]"); await idle(page, 200)
         check("Copy all data" not in await page.inner_text("#app") and "Sign out" not in await page.inner_text("#app"),
               "Account and backup are no longer in Plan")
-        await page.click("#me"); await page.wait_for_timeout(200)
+        await page.click("#me"); await idle(page, 200)
         app = await page.inner_text("#app")
         check((await page.inner_text("#me")).upper() == "P" and "Sign out" in app and "Copy all data" in app,
               "Header button opens Account & data (account, backup)")
         check((await page.inner_text("#htitle")).lower() == "pablo!" and await page.is_visible("#hhi") and (await page.inner_text("#hhi")).rstrip(",") in ("Hi", "Good day", "Howdy", "Greetings", "Salutations", "Wassup wit it", "Get working", "You got this"),
               "The header greets you with one of the greetings and your name")
         await page.evaluate("S.push = {on: true, endpoint: 'https://push.example.com/abcdefghij', morning: 8, evening: 18, notify_weigh: true, notify_train: true, notify_rest: true}; render()")
-        await page.click("button[data-act=pushtest]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=pushtest]"); await idle(page, 300)
         check("sent. if nothing" in (await page.inner_text("#app")).lower(), "Send a test notification reports the result")
-        await page.uncheck("input[data-pushn=notify_rest]"); await page.wait_for_timeout(200)
+        await page.uncheck("input[data-pushn=notify_rest]"); await idle(page, 200)
         check(await page.evaluate("S.push.notify_rest === false") and await page.is_checked("input[data-pushn=notify_weigh]"),
               "Each notification has its own switch")
         await page.evaluate("S.push = {on: false}; S.pushNote = ''; render()")
-        await page.wait_for_timeout(200)
+        await idle(page, 200)
         # Reminders that were on and got dropped by the phone are set up again when the app opens, only if they were on here before.
         fake = """() => {
           Object.defineProperty(Notification, 'permission', {get: () => 'granted', configurable: true});
@@ -176,25 +192,25 @@ async def main():
             getSubscription: async () => null, subscribe: async () => { window.__subbed++; return sub; }}})}});
           window.__calls.length = 0; }"""
         await page.evaluate(fake)
-        await page.evaluate("LS.del(lsKey('pushwant')); pushHeal()"); await page.wait_for_timeout(300)
+        await page.evaluate("LS.del(lsKey('pushwant')); pushHeal()"); await idle(page, 300)
         check(await page.evaluate("window.__subbed") == 0, "Reminders that were never turned on here are not set up behind your back")
         await page.evaluate("LS.set(lsKey('pushwant'), {morning: 7, evening: 19, notify_weigh: true, notify_train: false, notify_rest: true}); pushHeal()")
-        await page.wait_for_timeout(400)
+        await idle(page, 400)
         check(await page.evaluate("window.__subbed") == 1 and await page.evaluate("window.__calls.some(c => c[0] === 'push_subs')")
               and await page.evaluate("S.push.on && S.push.morning === 7 && S.push.notify_train === false"),
               "Dropped reminders are set up again with the same settings")
-        await page.evaluate("pushOff()"); await page.wait_for_timeout(300)
+        await page.evaluate("pushOff()"); await idle(page, 300)
         check(await page.evaluate("LS.get(lsKey('pushwant'))") is None, "Turning reminders off forgets them, so they stay off")
         app = await page.inner_text("#app")
         check("intake requests" in app.lower() and "pablo" in app and "· New" in app, "Admin sees the intake request")
         prompt = await page.evaluate("reqPrompt(window.__reqs[0], 'pablo')")
         check("Mon: bench 3x8 at 185" in prompt and "Bigger chest" in prompt and "Planet Fitness" in prompt
               and '"sched"' in prompt, "Copy for Claude includes the answers, the rules and the format")
-        await page.click("button[data-act=reqcopy]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=reqcopy]"); await idle(page, 300)
         app = await page.inner_text("#app")
         check("Copied ✓" in app or "Couldn’t copy automatically" in app, "Copy for Claude copies, or shows the text to copy")
         await page.click("button[data-act=reqopen]"); await page.fill("#reqplan", "here you go: not a program")
-        await page.click("button[data-act=reqsend]"); await page.wait_for_timeout(200)
+        await page.click("button[data-act=reqsend]"); await idle(page, 200)
         check("has a problem" in await page.inner_text("#app") and (await page.evaluate("window.__reqs"))[0]["status"] == "new",
               "A bad program is rejected with a message")
         plan = {"program": {"days": {"a": {"t": "Chest day", "ex": [{"n": "Incline Smith press", "s": 4, "r": "6-10", "rest": 150}]},
@@ -202,17 +218,17 @@ async def main():
                             "order": ["a", "b"], "sched": ["rest", "a", "b", "rest", "a", "b", "rest"]},
                 "presets": [{"g": "Meals", "n": "Chipotle bowl", "c": 650, "p": 45}], "cal": 2300, "focus": ["lats", "nope"]}
         await page.fill("#reqplan", "Here it is:\n```json\n" + json.dumps(plan) + "\n```")
-        await page.click("button[data-act=reqsend]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=reqsend]"); await idle(page, 300)
         reqs = await page.evaluate("window.__reqs")
         check(reqs[0]["status"] == "sent" and reqs[0]["plan"]["program"]["order"] == ["a", "b"] and "Sent ✓" in await page.inner_text("#app"),
               "Admin sends a program back (pasted with extra text around it)")
 
-        await page.reload(); await page.wait_for_timeout(800)
+        await page.reload(); await idle(page, 800)
         check(not await page.evaluate("document.body.classList.contains('signedout')"), "Stays signed in after reload")
         check("set up your plan" not in (await page.inner_text("#app")).lower(), "No intake again after reload")
-        await page.click("nav button[data-tab=today]"); await page.wait_for_timeout(300)
+        await page.click("nav button[data-tab=today]"); await idle(page, 300)
         check("new program is ready" in (await page.inner_text("#app")).lower(), "The person sees their new program waiting")
-        await page.click("button[data-act=planuse]"); await page.wait_for_timeout(400)
+        await page.click("button[data-act=planuse]"); await idle(page, 400)
         s = await settings(page)
         check(s["program"]["order"] == ["a", "b"] and s["cal"] == 2300 and any(x["n"] == "Chipotle bowl" for x in s["presets"])
               and (await page.evaluate("window.__reqs"))[0]["status"] == "applied"
@@ -220,27 +236,27 @@ async def main():
               "Use it switches the program, targets and foods, and marks it applied")
         check(s.get("focus") == ["lats"], "A written program can set the focus muscles, and unknown ones are dropped")
 
-        await page.click("#me"); await page.wait_for_timeout(150)
-        await page.click("#me"); await page.wait_for_timeout(150)
+        await page.click("#me"); await idle(page, 150)
+        await page.click("#me"); await idle(page, 150)
         check("Account" not in await page.inner_text("#app"), "Tapping the header button again goes back")
         for tab in ["today", "workout", "progress", "plan"]:
-            await page.click(f"nav button[data-tab={tab}]"); await page.wait_for_timeout(150)
+            await page.click(f"nav button[data-tab={tab}]"); await idle(page, 150)
         check(True, "All four tabs open")
         # A new person sees only what has something in it.
-        await page.click("nav button[data-tab=progress]"); await page.wait_for_timeout(200)
+        await page.click("nav button[data-tab=progress]"); await idle(page, 200)
         body = (await page.inner_text("#app")).lower()
         check("bodyweight" in body and "waist" not in body and "measurements" not in body and "progress photos" in body
               and await page.locator("#app .seg").count() == 1, "Progress leaves out Waist and Measurements until they have data, and Photos is one line")
-        await page.click(".ibtn[data-id=bw]"); await page.wait_for_timeout(150)
+        await page.click(".ibtn[data-id=bw]"); await idle(page, 150)
         check("dots are daily weigh-ins" not in body and "dots are daily weigh-ins" in (await page.inner_text("#app")).lower(),
               "Explanations stay behind the (i) button until it's tapped")
-        await page.click("button[data-act=psec][data-v=friends]"); await page.wait_for_timeout(700)
+        await page.click("button[data-act=psec][data-v=friends]"); await idle(page, 700)
         friends = (await page.inner_text("#app")).lower()
         check("only one here so far" in friends and "head to head" not in friends and await page.locator("table.board").count() == 0,
               "Friends is one line until someone else has logged")
-        await page.click("nav button[data-tab=today]"); await page.wait_for_timeout(200)
+        await page.click("nav button[data-tab=today]"); await idle(page, 200)
         left = (await page.inner_text("#firststeps")).lower()
-        await page.click("button[data-act=welcomed]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=welcomed]"); await idle(page, 300)
         check("of 4 done" in left and "0 of 4" not in left and await page.locator("#firststeps").count() == 0 and (await settings(page)).get("welcomed") is True,
               "The checklist tracks what's done and can be hidden")
         await page.context.close()
@@ -250,7 +266,7 @@ async def main():
                                   "presets": [{"g": "Work orders", "n": "Jersey Mike's #43", "c": 1010, "p": 45}]},
                 "days/2026-11-08": {"date": "2026-11-08", "food": [], "steps": 6539}}
         page = await new_page(browser, errors, seed)
-        await page.goto(URL); await page.wait_for_timeout(300); await sign_in(page)
+        await page.goto(URL); await idle(page, 300); await sign_in(page)
         s = await settings(page)
         prog = s.get("program", {})
         check("set up your plan" not in (await page.inner_text("#app")).lower() and s.get("legacy")
@@ -260,21 +276,21 @@ async def main():
               "Pablo's focus muscles come from his stated goal: chest, shoulders and arms")
         check(prog["days"]["push"]["ex"][4]["n"] == "Cable lateral raise" and "swaps" not in s,
               "Saved 'Always' swaps carry over into the program")
-        await page.click("nav button[data-tab=plan]"); await page.wait_for_timeout(200)
+        await page.click("nav button[data-tab=plan]"); await idle(page, 200)
         check("pozole" not in (await page.inner_text("#app")).lower(), "Plan keeps the rules and food tips folded away")
-        await page.click("details.how summary"); await page.wait_for_timeout(150)
+        await page.click("details.how summary"); await idle(page, 150)
         check("pozole" in (await page.inner_text("#app")).lower() and "double progression" in (await page.inner_text("#app")).lower(),
               "How this works opens the rules and Pablo's own food cheat sheet")
         await page.evaluate("window.__failInsert = true")
-        await page.click("button[data-act=redo]"); await page.wait_for_timeout(200)
+        await page.click("button[data-act=redo]"); await idle(page, 200)
         await page.select_option("#in_sex", "m"); await page.fill("#in_age", "23"); await page.fill("#in_ft", "5")
         await page.fill("#in_inch", "8"); await page.fill("#in_wt", "165"); await page.select_option("#in_goal", "bulk")
         await page.fill("#in_focus", "Upper chest and side delts")
-        await page.click("button[data-act=intake]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=intake]"); await idle(page, 300)
         check("intakePending" in await settings(page), "If sending fails, the answers are kept to send later")
         await page.evaluate("window.__failInsert = false")
-        await page.click("#me"); await page.wait_for_timeout(300)
-        await page.click("button[data-act=reqresend]"); await page.wait_for_timeout(300)
+        await page.click("#me"); await idle(page, 300)
+        await page.click("button[data-act=reqresend]"); await idle(page, 300)
         reqs = await page.evaluate("window.__reqs")
         check(len(reqs) == 1 and reqs[0]["answers"]["focus"] == "Upper chest and side delts" and "intakePending" not in await settings(page),
               "Send now delivers them from the account page")
@@ -304,38 +320,38 @@ async def main():
                  {"user_id": "u2", "week": ago((today.weekday() + 1) % 7 + 7), "name": "sam", "workouts": 3, "protein_days": 5, "steps": 8000,
                   "strength": 2.0, "planned": 3, "last_workout": ago(8), "last_title": "Legs"}]
         page = await new_page(browser, errors, seed, buddy)
-        await page.goto(URL); await page.wait_for_timeout(300); await sign_in(page)
+        await page.goto(URL); await idle(page, 300); await sign_in(page)
         app = (await page.inner_text("#app")).lower()
         check(await page.locator("#hero .ring").count() == 3 and await page.locator(".wkstrip .wd").count() == 7
               and "workouts this week" in app, "Today shows the three rings and the week strip")
         check("week check-in" in app and "1 of 7 workouts" in app and "stalled: lat pulldown" in app,
               "Today opens with last week's check-in")
-        await page.click("nav button[data-tab=plan]"); await page.wait_for_timeout(1200)
+        await page.click("nav button[data-tab=plan]"); await idle(page, 1200)
         check("go up 15 lbs" in (await settings(page))["program"]["days"]["a"]["ex"][0]["note"],
               "An old saved note is reworded once in the saved program")
-        await page.click("nav button[data-tab=today]"); await page.wait_for_timeout(300)
-        await page.click("button[data-act=checkok]"); await page.wait_for_timeout(300)
+        await page.click("nav button[data-tab=today]"); await idle(page, 300)
+        await page.click("button[data-act=checkok]"); await idle(page, 300)
         check("week check-in" not in (await page.inner_text("#app")).lower() and (await settings(page)).get("checkin") == sunday,
               "Got it puts the check-in away until next week")
         check("same as yesterday" in app and "idea:" in app and "burrito" in (await page.inner_text(".chips")).lower()
               and await page.locator(".chips button").count() == 6 and not await page.is_visible("input[data-day=sleep]"),
               "Today fits the essentials: six most-used foods, yesterday's log, a protein idea, and only the body fields you use")
-        await page.click("button[data-act=bodymore]"); await page.wait_for_timeout(150)
+        await page.click("button[data-act=bodymore]"); await idle(page, 150)
         check(await page.is_visible("input[data-day=sleep]") and await page.is_visible("input[data-day=waist]"), "Sleep, cardio and waist open on request")
-        await page.click("button[data-act=quick]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=quick]"); await idle(page, 300)
         food = await page.evaluate(f"(window.__docs['days/{ago(0)}']||{{}}).food||[]")
         check(len(food) == 1 and food[0]["n"] == "Burrito" and "700" in await page.inner_text("#hero"),
               "Tapping a recent food logs it and updates the rings")
         check("sam finished push today" in (await page.inner_text("#app")).lower(), "Today shows that your friend trained")
 
         await page.evaluate("sessionStorage.setItem('mockest','1')")
-        await page.click("button[data-act=foods]"); await page.wait_for_timeout(400)
+        await page.click("button[data-act=foods]"); await idle(page, 400)
         check("snap or describe" in (await page.inner_text(".sheet")).lower(), "Photo estimates appear once the server function says it's ready")
-        await page.fill("#snaptxt", "3 tacos"); await page.click("button[data-act=snap]"); await page.wait_for_timeout(400)
+        await page.fill("#snaptxt", "3 tacos"); await page.click("button[data-act=snap]"); await idle(page, 400)
         sent = await page.evaluate("window.__lastEstimate")
         check(await page.input_value("input[data-sn='0'][data-sf=n]") == "Test taco" and sent["note"] == "3 tacos" and "who" in sent and "prompt" not in sent,
               "An estimate comes back for review; the app sends only the note and who is eating")
-        await page.click("button[data-act=snapadd]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=snapadd]"); await idle(page, 300)
         check(any(f["n"] == "Test taco" and f["q"] == 3 for f in (await page.evaluate(f"window.__docs['days/{ago(0)}']"))["food"]),
               "Adding the estimate logs it")
         check(await page.locator(".sheet").count() == 0, "Adding an estimate closes the Add foods sheet")
@@ -344,72 +360,72 @@ async def main():
               "The Food card shows a camera button and Add foods once estimates are ready")
         cam_png = __import__("base64").b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
         await page.evaluate("window.__lastEstimate = null")
-        await page.set_input_files("#camfile", {"name": "plate.png", "mimeType": "image/png", "buffer": cam_png}); await page.wait_for_timeout(300)
+        await page.set_input_files("#camfile", {"name": "plate.png", "mimeType": "image/png", "buffer": cam_png}); await idle(page, 300)
         check(await page.is_visible(".campic") and await page.is_visible("button[data-act=snap]") and not await page.evaluate("window.__lastEstimate"),
               "Taking a photo shows it with Send and Retake, and nothing is sent yet")
-        await page.fill("#camnote", "double chicken"); await page.click("button[data-act=snap]"); await page.wait_for_timeout(600)
+        await page.fill("#camnote", "double chicken"); await page.click("button[data-act=snap]"); await idle(page, 600)
         sent = await page.evaluate("window.__lastEstimate")
         check(sent and sent["note"] == "double chicken" and sent.get("image") and await page.is_visible("input[data-sn='0'][data-sf=n]") and not await page.is_visible("#snapsave"),
               "Send sends the photo and the optional one-line note, then the estimate comes back for review")
         check(await page.evaluate("(()=>{const s=document.querySelector('.sheet');return s.scrollWidth<=s.clientWidth})()"), "The estimate review fits the screen without scrolling sideways")
         check(await page.evaluate("JSON.stringify([shortNote('Counted the base bowl plus chicken.'), shortNote('word '.repeat(200)).endsWith('word…'), shortNote('word '.repeat(200)).length<=601])")
               == '["Counted the base bowl plus chicken.",true,true]', "The estimate note shows in full; a very long one ends on a whole word")
-        await page.click("button[data-act=snapadd]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=snapadd]"); await idle(page, 300)
         check(not await page.is_visible(".sheet") and not await page.is_visible(".campic"), "Adding closes the camera sheet")
-        await page.click("button[data-act=foods]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=foods]"); await idle(page, 300)
         sheet = (await page.inner_text(".sheet")).lower()
         check("add foods" in sheet and "recent" in sheet and "greek yogurt" in sheet, "Add foods opens the full list as a sheet")
-        await page.fill("#fsearch", "greek"); await page.wait_for_timeout(150)
+        await page.fill("#fsearch", "greek"); await idle(page, 150)
         check(await page.locator(".sheet .chips button:visible").count() == 1, "Search narrows the list")
         await page.fill("#cn", "Test bar"); await page.fill("#cc", "200"); await page.fill("#cp", "20")
-        await page.click("button[data-act=custom]"); await page.wait_for_timeout(200)
+        await page.click("button[data-act=custom]"); await idle(page, 200)
         check(await page.locator(".sheet").count() == 0 and "test bar" in (await page.inner_text("#flog")).lower(), "A custom Add logs the food and closes the sheet")
-        await page.click("button[data-act=foods]"); await page.wait_for_timeout(300)
-        await page.click("button[data-act=qedit]"); await page.wait_for_timeout(200)
-        await page.fill("input[data-pre='0'][data-pf=c]", "222"); await page.wait_for_timeout(1000)
+        await page.click("button[data-act=foods]"); await idle(page, 300)
+        await page.click("button[data-act=qedit]"); await idle(page, 200)
+        await page.fill("input[data-pre='0'][data-pf=c]", "222"); await idle(page, 1000)
         check((await settings(page))["presets"][0]["c"] == 222, "Edit in the sheet changes a quick-add food's numbers")
-        await page.click("button[data-act=sheetx]"); await page.wait_for_timeout(200)
+        await page.click("button[data-act=sheetx]"); await idle(page, 200)
         check(await page.locator(".sheet").count() == 0, "Done closes the sheet")
         swipe = """([sel, dy]) => { const el = document.querySelector(sel); const mk = (type, y) => new TouchEvent(type, {bubbles: true, cancelable: true,
             touches: type === 'touchend' ? [] : [new Touch({identifier: 1, target: el, clientX: 100, clientY: y})]});
           el.dispatchEvent(mk('touchstart', 100)); el.dispatchEvent(mk('touchmove', 100 + dy / 2)); el.dispatchEvent(mk('touchmove', 100 + dy)); el.dispatchEvent(mk('touchend', 100 + dy)); }"""
-        await page.click("button[data-act=foods]"); await page.wait_for_timeout(300)
-        await page.evaluate(swipe, [".sheethead h2", 40]); await page.wait_for_timeout(400)
+        await page.click("button[data-act=foods]"); await idle(page, 300)
+        await page.evaluate(swipe, [".sheethead h2", 40]); await idle(page, 400)
         check(await page.locator(".sheet").count() == 1, "A short swipe down leaves the sheet open")
-        await page.evaluate(swipe, [".sheethead h2", 260]); await page.wait_for_timeout(500)
+        await page.evaluate(swipe, [".sheethead h2", 260]); await until(page, "!document.querySelector('.sheet')", 500)
         check(await page.locator(".sheet").count() == 0, "Swiping the sheet down closes it")
-        await page.click("#flog li:has-text('Test bar') button[data-v='-1']"); await page.wait_for_timeout(200)
+        await page.click("#flog li:has-text('Test bar') button[data-v='-1']"); await idle(page, 200)
         check("test bar" not in (await page.inner_text("#flog")).lower() and "Removed Test bar" in await page.inner_text("#toast"),
               "Removing a food offers Undo")
-        await page.click("#undo"); await page.wait_for_timeout(300)
+        await page.click("#undo"); await idle(page, 300)
         check("test bar" in (await page.inner_text("#flog")).lower(), "Undo puts it back")
 
-        await page.click("button[data-act=startw]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=startw]"); await idle(page, 300)
         app = await page.inner_text("#app")
         check(await page.locator("button.exrow").count() == 2 and await page.locator(".exopen").count() == 0
               and await page.locator("button[data-act=wstart]").count() == 1, "Before you start, every exercise is folded and Start workout shows")
-        await page.click("button[data-act=wstart]"); await page.wait_for_timeout(500)
+        await page.click("button[data-act=wstart]"); await idle(page, 500)
         app = await page.inner_text("#app")
         check("no new best in 3 sessions" in app.lower() and "110 × 12, 12, 12" in app, "A stalled lift gets a back-off suggestion and a lighter target")
         check("40 × 11, 10, 9" in app and await page.locator("button.exrow").count() == 1 and await page.locator(".exopen").count() == 1
               and await page.locator("button[data-act=wstart]").count() == 0,
               "Start opens the first exercise, the rest fold to a line with today's target")
-        await page.click("button[data-act=wreset]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=wreset]"); await idle(page, 300)
         check(await page.locator("button[data-act=wstart]").count() == 1 and await page.locator(".exopen").count() == 0
               and not (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']")).get("t0"), "Undo start clears the start time and folds everything again")
-        await page.click("button[data-act=wstart]"); await page.wait_for_timeout(300)
-        await page.click("button[data-act=finish]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=wstart]"); await idle(page, 300)
+        await page.click("button[data-act=finish]"); await idle(page, 300)
         check(await page.locator("button[data-act=wreset]").count() == 1, "A finished workout can still be reset")
-        await page.click("button[data-act=wreset]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=wreset]"); await idle(page, 300)
         check(await page.locator("button[data-act=wstart]").count() == 1 and "finished" not in (await page.inner_text("#app")).lower(), "Reset reopens a finished workout")
-        await page.click("button[data-act=wstart]"); await page.wait_for_timeout(300)
-        await page.click("button.exrow[data-i='1']"); await page.wait_for_timeout(200)
+        await page.click("button[data-act=wstart]"); await idle(page, 300)
+        await page.click("button.exrow[data-i='1']"); await idle(page, 200)
         rep = "input[data-w='1'][data-s='0'][data-f=r]"
         await page.click("button[data-act=step][data-i='1'][data-f=r][data-v='1']")
         up = await page.input_value(rep)
         await page.click("button[data-act=step][data-i='1'][data-f=r][data-v='-1']")
         check(up == "12" and await page.input_value(rep) == "11", "The + and − buttons start from the target")
-        await page.click("button[data-act=setdone][data-i='1'][data-j='0']"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=setdone][data-i='1'][data-j='0']"); await idle(page, 300)
         done = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]["sets"][0]
         check(done["w"] == 40 and done["r"] == 11 and done["d"], "Tapping Done on an empty set logs the target")
         check("set 2 of 3" in (await page.inner_text(".exopen")).lower(), "Done moves on to the next set")
@@ -417,12 +433,12 @@ async def main():
         check(await page.evaluate("JSON.stringify([platesText({n:'Smith squat'},175), platesText({n:'Incline Smith press'},145), platesText({n:'Hack squat'},140), platesText({n:'Calf raise',note:'Smith, toes on a plate.'},165), platesText({n:'Smith bench press'},25), platesText({n:'Smith row'},26), platesText({n:'Lat pulldown'},160), platesText({n:'Smith shoulder press'},95)])")
               == '["25 lb bar + 45 + 25 + 5 each side","25 lb bar + 45 + 10 + 5 each side","45 + 25 each side","25 lb bar + 45 + 25 each side","Just the 25 lb bar","","","25 lb bar + 25 + 10 each side"]', "Plate breakdown for Smith, hack squat and calf raise; nothing for other lifts")
         check(await page.inner_text("#pl1") == "", "A cable lift shows no plates")
-        await page.evaluate("(()=>{const w=curWorkout();w.ex[1].n='Smith bent-over row';putWorkout(w);render()})()"); await page.wait_for_timeout(200)
+        await page.evaluate("(()=>{const w=curWorkout();w.ex[1].n='Smith bent-over row';putWorkout(w);render()})()"); await idle(page, 200)
         before = await page.inner_text("#pl1")
-        await page.click("button[data-act=step][data-i='1'][data-f=w][data-v='5']"); await page.wait_for_timeout(100)
+        await page.click("button[data-act=step][data-i='1'][data-f=w][data-v='5']"); await idle(page, 100)
         check(before == "25 lb bar + 5 + 2.5 each side" and await page.inner_text("#pl1") == "25 lb bar + 10 each side", "The plates line follows the weight on the set you're on")
-        await page.click("button[data-act=step][data-i='1'][data-f=w][data-v='-5']"); await page.wait_for_timeout(100)
-        await page.evaluate("(()=>{const w=curWorkout();w.ex[1].n='Cable curl';w.ex[1].sets[1].w='';putWorkout(w);render()})()"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=step][data-i='1'][data-f=w][data-v='-5']"); await idle(page, 100)
+        await page.evaluate("(()=>{const w=curWorkout();w.ex[1].n='Cable curl';w.ex[1].sets[1].w='';putWorkout(w);render()})()"); await idle(page, 300)
         # Names match ignoring capitals and spaces, and a typed swap snaps to the spelling already in use.
         nm = await page.evaluate("""(()=>{const k='lat  pulldown ';const a=!!lastFor(k,today(),wid(today(),'a')),b=liftHistory(k,today()).length>0;
           const D=addDays(today(),-1);S.workouts[D+'_y']={date:D,prog:'y',ex:[{n:'LAT PULLDOWN',sets:[{w:100,r:8,d:true}]}]};
@@ -430,16 +446,16 @@ async def main():
           return JSON.stringify([a,b,c,canonLift(k),canonLift('  Brand new  lift ')])})()""")
         check(nm == '[true,true,1,"Lat pulldown","Brand new lift"]', "Exercise names match ignoring capitals and spaces; a swap snaps to the existing name")
         # Swapping in a lift that's already in the program brings its own reps, rest and note; swapping back restores the slot's.
-        await page.evaluate("window.__keepOpen2=S.exOpen;S.exOpen=1;S.swap=1;render()"); await page.wait_for_timeout(200)
-        await page.fill("#swapname", "lat pulldown"); await page.click("button[data-act=swapone][data-i='1']"); await page.wait_for_timeout(300)
+        await page.evaluate("window.__keepOpen2=S.exOpen;S.exOpen=1;S.swap=1;render()"); await idle(page, 200)
+        await page.fill("#swapname", "lat pulldown"); await page.click("button[data-act=swapone][data-i='1']"); await idle(page, 300)
         e1 = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]
-        await page.evaluate("S.swap=1;render()"); await page.wait_for_timeout(200)
-        await page.fill("#swapname", "cable curl"); await page.click("button[data-act=swapone][data-i='1']"); await page.wait_for_timeout(300)
+        await page.evaluate("S.swap=1;render()"); await idle(page, 200)
+        await page.fill("#swapname", "cable curl"); await page.click("button[data-act=swapone][data-i='1']"); await idle(page, 300)
         e2 = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]
         check(e1["n"] == "Lat pulldown" and e1["r"] == "8-12" and e1["rest"] == 90 and e1["note"].startswith("Once you hit")
               and e2["n"] == "Cable curl" and e2["r"] == "10-12" and e2["rest"] == 60 and len(e2["sets"]) == 3,
               "A swap to a lift in the program uses its own rep range, rest and note")
-        await page.evaluate("S.exOpen=window.__keepOpen2;render()"); await page.wait_for_timeout(200)
+        await page.evaluate("S.exOpen=window.__keepOpen2;render()"); await idle(page, 200)
         # Warm-ups: heavy lifts get a ladder from today's target; a second heavy lift for the same muscle gets one set; light lifts get none.
         wu = await page.evaluate("""(()=>{const st=()=>[{w:'',r:'',d:false}];
           const w={prog:'zz',ex:[{n:'Smith squat',rest:180,sets:st()},{n:'Hack squat',rest:180,sets:st()},{n:'Leg curl',rest:90,sets:st()},{n:'Seated DB shoulder press',rest:150,sets:st()}]};
@@ -455,17 +471,17 @@ async def main():
           const sq=sets=>({n:'Smith squat',s:3,r:'6-10',rest:180,sets});
           S.workouts[D(7)+'_x']={date:D(7),prog:'x',ex:[sq([{w:165,r:8,d:true},{w:165,r:8,d:true},{w:165,r:8,d:true}])]};
           w.ex=[sq([{w:165,r:6,d:true},{w:165,r:6,d:true},{w:'',r:'',d:false}]),{n:'Cable curl',s:3,r:'10-12',rest:60,sets:[{w:40,r:10,d:true},{w:'',r:'',d:false}]}];
-          S.exOpen=0;putWorkout(w);render()})()"""); await page.wait_for_timeout(300)
+          S.exOpen=0;putWorkout(w);render()})()"""); await idle(page, 300)
         check("off day?" in (await page.inner_text("#app")).lower(), "Two sets 2+ reps under target asks whether it's an off day")
-        await page.click("button[data-act=offday][data-v=light]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=offday][data-v=light]"); await idle(page, 300)
         off = await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']")
         tg = await page.evaluate("JSON.stringify([targetOf(curWorkout(),wid(today(),'a'),curWorkout().ex[0]).tg.map(t=>t.w), setDefault(curWorkout(),0,2).w, targetOf(curWorkout(),wid(today(),'a'),curWorkout().ex[1]).tg])")
         check(off.get("off") == "light" and tg.startswith("[[145,145,145],145,") and "off day?" not in (await page.inner_text("#app")).lower(),
               "Lighter weight takes whole jumps off the heavy lift (165 → 145) and the card goes away")
         check(await page.evaluate("JSON.stringify(targetOf(curWorkout(),wid(today(),'a'),curWorkout().ex[1]).tg.map(t=>t.w))") == "[40,40]", "Isolation lifts keep their weight on a lighter day")
-        await page.click("#undo"); await page.wait_for_timeout(300)
+        await page.click("#undo"); await idle(page, 300)
         check(not (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']")).get("off"), "Undo takes the off day back")
-        await page.click("button[data-act=offday][data-v=sets]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=offday][data-v=sets]"); await idle(page, 300)
         w = await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']")
         check(w.get("off") == "sets" and [len(e["sets"]) for e in w["ex"]] == [2, 1],
               "Fewer sets drops the last open set of each exercise, never a done one")
@@ -475,128 +491,128 @@ async def main():
           const b=lastFor('Smith squat',today(),wid(today(),'a')).sets[0].w;S.workouts[D(7)+'_x']=keep;return JSON.stringify([a,b])})()""")
         check(nxt == "[165,145]", "Next time aims from the last normal session; an off day counts only when there is nothing else")
         await page.evaluate("""(()=>{const w=curWorkout();w.ex=window.__keepEx;delete w.off;const D=k=>addDays(today(),-k);
-          delete S.workouts[D(7)+'_x'];delete S.workouts[D(3)+'_x'];S.exOpen=window.__keepOpen;putWorkout(w);render()})()"""); await page.wait_for_timeout(300)
+          delete S.workouts[D(7)+'_x'];delete S.workouts[D(3)+'_x'];S.exOpen=window.__keepOpen;putWorkout(w);render()})()"""); await idle(page, 300)
         # Rest alert: leaving the app mid-rest asks the server to push when it ends; coming back cancels it.
         await page.evaluate("TM.ep = 'https://push.example.com/abcdefghij'; startTimer(60); window.__calls.length = 0")
         hide = "(h) => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => h}); document.dispatchEvent(new Event('visibilitychange')); }"
-        await page.evaluate(hide, True); await page.wait_for_timeout(300)
+        await page.evaluate(hide, True); await idle(page, 300)
         check(await page.evaluate("window.__calls.some(c => c[0] === 'fn' && c[1] === 'rest-alert')"), "Leaving the app mid-rest asks for a Rest done alert")
-        await page.evaluate(hide, False); await page.wait_for_timeout(300)
+        await page.evaluate(hide, False); await idle(page, 300)
         check(await page.evaluate("window.__calls.some(c => c[0] === 'push_subs')"), "Coming back to the app cancels the alert")
         await page.evaluate("stopTimer(); TM.ep = undefined")
-        await page.click("button[data-act=cardio]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=cardio]"); await idle(page, 300)
         check((await page.evaluate(f"window.__docs['days/{ago(0)}']")).get("cardio") == 20 and "done · 20 min" in (await page.inner_text("#app")).lower(), "The cardio card logs 20 minutes in one tap")
-        await page.click("button[data-act=cardio]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=cardio]"); await idle(page, 300)
         check(not (await page.evaluate(f"window.__docs['days/{ago(0)}']")).get("cardio"), "Remove clears the cardio, with undo")
         # Away for a while: coming back lands on the top of Today. A short break leaves you where you were.
         vis = "(v) => { Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => v}); document.dispatchEvent(new Event('visibilitychange')); }"
-        await page.evaluate(vis, "hidden"); await page.evaluate("hiddenAt = Date.now() - 2 * 60000"); await page.evaluate(vis, "visible"); await page.wait_for_timeout(300)
+        await page.evaluate(vis, "hidden"); await page.evaluate("hiddenAt = Date.now() - 2 * 60000"); await page.evaluate(vis, "visible"); await idle(page, 300)
         check(await page.evaluate("S.tab") == "workout", "A short break keeps you on the same tab")
-        await page.evaluate(vis, "hidden"); await page.evaluate("hiddenAt = Date.now() - 11 * 60000"); await page.evaluate("scrollTo(0, 200)"); await page.evaluate(vis, "visible"); await page.wait_for_timeout(300)
+        await page.evaluate(vis, "hidden"); await page.evaluate("hiddenAt = Date.now() - 11 * 60000"); await page.evaluate("scrollTo(0, 200)"); await page.evaluate(vis, "visible"); await idle(page, 300)
         check(await page.evaluate("S.tab") == "today" and await page.evaluate("scrollY") == 0, "After 10+ minutes away you land on the top of Today")
-        await page.click("nav button[data-tab=today]"); await page.wait_for_timeout(300)
-        await page.click("nav button[data-tab=workout]"); await page.wait_for_timeout(1000)
+        await page.click("nav button[data-tab=today]"); await idle(page, 300)
+        await page.click("nav button[data-tab=workout]"); await until(page, "(t => t >= 0 && t < 300)(document.querySelector('.exopen').getBoundingClientRect().top)", 1000)
         top = await page.evaluate("document.querySelector('.exopen').getBoundingClientRect().top")
         check(0 <= top < 300, "The Workout tab scrolls to the open exercise, not the top")
-        await page.click("button.exrow[data-i='0']"); await page.wait_for_timeout(200)
+        await page.click("button.exrow[data-i='0']"); await idle(page, 200)
         await page.fill("input[data-w='0'][data-s='0'][data-f=w]", "125"); await page.fill("input[data-w='0'][data-s='0'][data-f=r]", "10")
-        await page.click("button[data-act=setdone]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=setdone]"); await idle(page, 300)
         check("New best: Lat pulldown 125×10" in await page.inner_text("#toast"), "Beating your best shows a toast")
-        await page.click("button[data-act=finish]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=finish]"); await idle(page, 300)
         check("new bests: lat pulldown 125×10" in (await page.inner_text("#app")).lower(), "The finish summary lists the new best")
 
-        await page.click("nav button[data-tab=progress]"); await page.wait_for_timeout(300)
+        await page.click("nav button[data-tab=progress]"); await idle(page, 300)
         app = (await page.inner_text("#app")).lower()
         check(await page.locator(".seg[role=tablist] button").count() == 3 and "records" in app and "bodyweight" not in app and "the board" not in app,
               "Progress is split into Body, Lifts and Friends, and opens on Lifts once you have logged lifts")
-        await page.click("button[data-act=psec][data-v=body]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=psec][data-v=body]"); await idle(page, 300)
         app = (await page.inner_text("#app")).lower()
         check("you reached 170 lbs" in app and "start a mini-cut" in app, "Reaching the goal weight offers the next phase")
-        await page.evaluate("document.body.style.minHeight = '3000px'; window.scrollTo(0, 800)"); await page.wait_for_timeout(200)
-        await page.click("nav button[data-tab=progress]"); await page.wait_for_timeout(1200)
+        await page.evaluate("document.body.style.minHeight = '3000px'; window.scrollTo(0, 800)"); await idle(page, 200)
+        await page.click("nav button[data-tab=progress]"); await until(page, "scrollY < 5", 1200)
         check(await page.evaluate("scrollY") < 5, "Tapping the tab you're on glides back to the top")
         await page.evaluate("document.body.style.minHeight = ''")
         png = __import__("base64").b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
         for stamp in ("a", "b"):
-            await page.set_input_files("#photofile", {"name": f"{stamp}.png", "mimeType": "image/png", "buffer": png}); await page.wait_for_timeout(500)
+            await page.set_input_files("#photofile", {"name": f"{stamp}.png", "mimeType": "image/png", "buffer": png}); await idle(page, 500)
         up = await page.evaluate("window.__lastUpload")
         check(up["path"].startswith(f"u1/{ago(0)}_front_") and up["path"].endswith(".jpg") and up["type"] == "image/jpeg"
               and await page.locator(".pcompare img").count() == 2,
               "A progress photo is shrunk to a JPEG, stored in your own folder, and shown first against latest")
-        await page.click("button[data-act=photoall]"); await page.wait_for_timeout(150)
-        await page.click("button[data-act=photodel]"); await page.wait_for_timeout(150)
+        await page.click("button[data-act=photoall]"); await idle(page, 150)
+        await page.click("button[data-act=photodel]"); await idle(page, 150)
         still = len(await page.evaluate("window.__photos"))
-        await page.click("button[data-act=photodel]"); await page.wait_for_timeout(400)
+        await page.click("button[data-act=photodel]"); await idle(page, 400)
         check(still == 2 and len(await page.evaluate("window.__photos")) == 1, "Deleting a photo takes two taps")
         app = (await page.inner_text("#app")).lower()
         check("measurements" in app and '+0.5"' in app and "chest, arm are growing" in app and "next measurement" in app,
               "Body shows tape measurements, first against latest")
-        await page.click("button[data-act=phase][data-i='0']"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=phase][data-i='0']"); await idle(page, 300)
         s = await settings(page)
         check(s["profile"]["goal"] == "cut" and s["cal"] == 1750 and s["pro"] == 170 and s["goal"] == 162 and s["phaseStart"] == ago(0),
               "Choosing a mini-cut sets the new calorie, protein and goal-weight targets")
-        await page.click("button[data-act=checkshow]"); await page.wait_for_timeout(200)
+        await page.click("button[data-act=checkshow]"); await idle(page, 200)
         check("week check-in" in (await page.inner_text("#app")).lower(), "The check-in can be reopened from Progress")
 
-        await page.click("button[data-act=psec][data-v=lifts]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=psec][data-v=lifts]"); await idle(page, 300)
         app = (await page.inner_text("#app")).lower()
         check("records" in app and "lifts this week" in app and "125×10" in app, "Lifts shows records and this week's lifts")
         hswipe = """(dx) => { const el = document.querySelector('.seg'); const mk = (type, x) => new TouchEvent(type, {bubbles: true, cancelable: true,
             touches: type === 'touchend' ? [] : [new Touch({identifier: 1, target: el, clientX: x, clientY: 200})],
             changedTouches: [new Touch({identifier: 1, target: el, clientX: x, clientY: 200})]});
           el.dispatchEvent(mk('touchstart', 200)); el.dispatchEvent(mk('touchmove', 200 + dx / 2)); el.dispatchEvent(mk('touchend', 200 + dx)); }"""
-        await page.evaluate(hswipe, -150); await page.wait_for_timeout(400)
+        await page.evaluate(hswipe, -150); await idle(page, 400)
         check(await page.locator("button[data-v=friends].on").count() == 1, "Swiping left on Progress moves from Lifts to Friends")
-        await page.evaluate(hswipe, -150); await page.wait_for_timeout(300)
+        await page.evaluate(hswipe, -150); await idle(page, 300)
         check(await page.locator("button[data-v=friends].on").count() == 1, "Swiping left on the last section stays put")
-        await page.evaluate(hswipe, 30); await page.wait_for_timeout(300)
+        await page.evaluate(hswipe, 30); await idle(page, 300)
         check(await page.locator("button[data-v=friends].on").count() == 1, "A short sideways swipe does nothing")
-        await page.evaluate(hswipe, 150); await page.wait_for_timeout(400)
+        await page.evaluate(hswipe, 150); await idle(page, 400)
         check(await page.locator("button[data-v=lifts].on").count() == 1, "Swiping right moves back to Lifts")
         await page.evaluate("""() => { const el = document.body; const t = (type, x) => new TouchEvent(type, {bubbles: true, cancelable: true,
             touches: type === 'touchend' ? [] : [new Touch({identifier: 1, target: el, clientX: x, clientY: 600})],
             changedTouches: [new Touch({identifier: 1, target: el, clientX: x, clientY: 600})]});
           el.dispatchEvent(t('touchstart', 250)); el.dispatchEvent(t('touchend', 100)); }""")
-        await page.wait_for_timeout(400)
+        await idle(page, 400)
         check(await page.locator("button[data-v=friends].on").count() == 1, "Swiping in the empty space below the cards also changes section")
-        await page.click("button[data-act=psec][data-v=lifts]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=psec][data-v=lifts]"); await idle(page, 300)
         check("sets per muscle" in app and "lats" in app, "Lifts shows weekly sets per muscle")
         check(await page.locator("#firststeps").count() == 0, "Someone who has done the basics never sees the checklist")
-        await page.click("svg.mfig-xl path[data-mus=lats]"); await page.wait_for_timeout(200)
+        await page.click("svg.mfig-xl path[data-mus=lats]"); await idle(page, 200)
         app2 = (await page.inner_text("#app")).lower()
         check("this week: lat pulldown" in app2 and "in your plan: lat pulldown" in app2 and await page.locator("path.msel").count() == 2,
               "Tapping a muscle on the figure shows what trained it and what in the plan targets it")
         check(await page.evaluate("JSON.stringify([musFor('Cable woodchop').p, musFor('Hip adduction machine').p, musFor('Upright row').p, musFor('Smith squat').s])")
               == '[["obliques"],["adductors"],["sdelt","traps"],["hams","adductors"]]', "The figure knows obliques, inner thighs and more exercises")
-        await page.click("ul.mlist button[data-act=focus][data-k=lats]"); await page.wait_for_timeout(300)
+        await page.click("ul.mlist button[data-act=focus][data-k=lats]"); await idle(page, 300)
         check((await settings(page)).get("focus") == ["lats"] and "lats is a focus but under 10 sets" in (await page.inner_text("#app")).lower(),
               "Marking a focus muscle saves it and flags it when it's under 10 sets")
 
         # The plan adapts: a focus muscle nothing trains gets a suggested lift, applied with one tap and undoable.
         check(await page.evaluate("Object.entries(MOVES).every(([m,list])=>list.every(x=>(musFor(x[0])||{p:[]}).p.includes(m)))"),
               "Every suggested move is mapped to the muscle it's suggested for")
-        await page.click("svg.mfig-xl path[data-mus=quads]"); await page.wait_for_timeout(200)
-        await page.click(".banner button[data-act=focus][data-k=quads]"); await page.wait_for_timeout(300)
-        await page.click("nav button[data-tab=plan]"); await page.wait_for_timeout(300)
+        await page.click("svg.mfig-xl path[data-mus=quads]"); await idle(page, 200)
+        await page.click(".banner button[data-act=focus][data-k=quads]"); await idle(page, 300)
+        await page.click("nav button[data-tab=plan]"); await idle(page, 300)
         plan_txt = (await page.inner_text("#app")).lower()
         check("suggested changes" in plan_txt and "add leg extension (3 × 10-15) to back day" in plan_txt and "add a set of lat pulldown" not in plan_txt,
               "Plan suggests a lift for a focus muscle the program doesn't train, and leaves well-covered ones alone")
-        await page.click("button[data-act=sugdo]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=sugdo]"); await idle(page, 300)
         ex = (await settings(page))["program"]["days"]["a"]["ex"]
         check(len(ex) == 3 and ex[2] == {"n": "Leg extension", "s": 3, "r": "10-15", "rest": 90} and "Plan updated" in await page.inner_text("#toast"),
               "Do it changes the program")
-        await page.click("#undo"); await page.wait_for_timeout(300)
+        await page.click("#undo"); await idle(page, 300)
         check(len((await settings(page))["program"]["days"]["a"]["ex"]) == 2, "Undo puts the program back")
-        await page.click("button[data-act=sugskip]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=sugskip]"); await idle(page, 300)
         check("suggested changes" not in (await page.inner_text("#app")).lower() and (await settings(page))["skipSug"] == {"add:quads": sunday},
               "Not now hides a suggestion for the week")
-        await page.click("nav button[data-tab=today]"); await page.wait_for_timeout(200)
-        await page.fill("input[data-day=shoulders]", "48.5"); await page.wait_for_timeout(1000)
+        await page.click("nav button[data-tab=today]"); await idle(page, 200)
+        await page.fill("input[data-day=shoulders]", "48.5"); await idle(page, 1000)
         check((await page.evaluate(f"window.__docs['days/{ago(0)}']")).get("shoulders") == 48.5, "A measurement saves on the day's log")
-        await page.click("nav button[data-tab=progress]"); await page.wait_for_timeout(300)
+        await page.click("nav button[data-tab=progress]"); await idle(page, 300)
 
-        await page.wait_for_timeout(3500)
-        await page.click("button[data-act=psec][data-v=friends]"); await page.wait_for_timeout(500)
+        await until(page, f"(window.__board || []).some(r => r.user_id === 'u1' && r.week === '{sunday}' && r.workouts === 1)", 3500)
+        await page.click("button[data-act=psec][data-v=friends]"); await idle(page, 500)
         app = (await page.inner_text("#app")).lower()
         mine = [r for r in await page.evaluate("window.__board") if r["user_id"] == "u1" and r["week"] == sunday]
         check("sam" in app and "pablo" in app and len(mine) == 1 and mine[0]["workouts"] == 1 and mine[0]["protein_days"] == 0,
@@ -611,33 +627,33 @@ async def main():
         check("team goal" in app and "sam 3/3 ✓" in app and "pablo 1/7" in app and "6 workouts to go" in app,
               "The board shows the shared weekly goal")
 
-        await page.click("#me"); await page.wait_for_timeout(300)
-        await page.click("#acboard"); await page.wait_for_timeout(300)
+        await page.click("#me"); await idle(page, 300)
+        await page.click("#acboard"); await idle(page, 300)
         check(not [r for r in await page.evaluate("window.__board") if r["user_id"] == "u1"] and (await settings(page)).get("board") is False,
               "Turning sharing off removes you from the board")
-        await page.click("button[data-act=stepnew]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=stepnew]"); await idle(page, 300)
         app = await page.inner_text("#app")
         check("reminders" not in app.lower(), "Reminders stay hidden until the push key is set")
         check("Get Contents of URL" in app and "/rest/v1/rpc/log_steps" in await page.content() and "tok_" in await page.content(),
               "Automatic steps shows the Shortcut steps, URL and token")
-        await page.click("button[data-act=stepdone]"); await page.wait_for_timeout(200)
+        await page.click("button[data-act=stepdone]"); await idle(page, 200)
         check("Automatic steps are on" in await page.inner_text("#app"), "Automatic steps shows as on afterwards")
-        await page.click("button[data-act=stepoff]"); await page.wait_for_timeout(300)
+        await page.click("button[data-act=stepoff]"); await idle(page, 300)
         check("set up automatic steps" in (await page.inner_text("#app")).lower(), "Automatic steps can be turned off")
 
         # ---- no signal ----
-        await page.click("nav button[data-tab=today]"); await page.wait_for_timeout(200)
+        await page.click("nav button[data-tab=today]"); await idle(page, 200)
         await page.evaluate("sessionStorage.setItem('mockoffline','1')")
-        await page.fill("input[data-day=weight]", "172.4"); await page.wait_for_timeout(1800)
+        await page.fill("input[data-day=weight]", "172.4"); await idle(page, 1800)
         today_doc = f"window.__docs['days/{ago(0)}']||{{}}"
         check("Offline" in await page.inner_text("#status") and (await page.evaluate(today_doc)).get("weight") != 172.4
               and "couldn’t save" not in (await page.inner_text("#app")).lower(), "With no signal, a change is kept on the phone without an error")
-        await page.reload(); await page.wait_for_timeout(900)
+        await page.reload(); await idle(page, 900)
         check(not await page.evaluate("document.body.classList.contains('signedout')")
               and await page.input_value("input[data-day=weight]") == "172.4" and await page.locator("#hero .ring").count() == 3,
               "The app reopens with no signal, showing your data and the unsent change")
         await page.evaluate("sessionStorage.removeItem('mockoffline'); window.dispatchEvent(new Event('online'))")
-        await page.wait_for_timeout(5500)
+        await idle(page, 5500)
         doc = await page.evaluate(today_doc)
         check(doc.get("weight") == 172.4 and doc.get("food") and "Saved" in await page.inner_text("#status"),
               "Back online, the change is sent and nothing else in that day is lost")
