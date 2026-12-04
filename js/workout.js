@@ -166,14 +166,14 @@ function offCard(w,k){
 }
 // ---------- warm-ups ----------
 // Before the first set of a heavy lift (program rest 2:00+), show warm-up sets worked out from today's first target:
-// about 50% × 8 and 70% × 5, plus 85% × 2 once the work set is 150+. If an earlier heavy lift today already worked the
-// same main muscle, one set at about 70% is enough. Warm-ups are never logged.
+// at most 2 sets: about 50% × 8, then 70% × 5 (or 80% × 3 once the work set is 150+, to close the bigger gap). If an
+// earlier heavy lift today already worked the same main muscle, one set at about 70% is enough. Warm-ups are never logged.
 function warmStep(e,v){const bar=plateBar(e),st=num(e.inc)>0?num(e.inc):5;let x=Math.round(v/st+1e-9)*st;if(bar&&x<bar)x=bar;return x}
 function warmupFor(w,i,tw){
   const e=w.ex[i];if(!heavyEx(e)||!(tw>0))return null;
   const main=(musFor(e.n)||{p:[]}).p;
   const primed=w.ex.slice(0,i).some(x=>heavyEx(x)&&(musFor(x.n)||{p:[]}).p.some(k=>main.includes(k)));
-  const plan=primed?[[.7,5]]:tw>=150?[[.5,8],[.7,5],[.85,2]]:[[.5,8],[.7,5]];
+  const plan=primed?[[.7,5]]:tw>=150?[[.5,8],[.8,3]]:[[.5,8],[.7,5]];
   const pe={n:e.n,note:exNote(w,e),inc:e.inc},out=[];
   for(const [f,r] of plan){const v=warmStep(pe,tw*f);if(v>0&&v<tw&&(!out.length||v>out[out.length-1].w))out.push({w:v,r})}
   return out.length?out:null;

@@ -463,7 +463,7 @@ async def main():
           return [f(0,175),f(1,140),f(2,100),f(3,50),warmPlates({n:'Smith squat'},90),warmLine(w,0,[{w:175,r:6}]).includes('90 × 8'),warmLine(w,0,null).includes('2 light sets'),
             fixedNote({rest:150,note:'Bench on notch 4. Warm up 25s a side × 10 first (don’t log it). Log total: plates on both sides + 25 lb bar.'}),
             fixedNote({rest:90,note:'Alternating arms. Warm up with 30s first (don’t log it). Log per dumbbell.'}).includes('Warm up')]})()""")
-        check(wu == ['[{"w":90,"r":8},{"w":125,"r":5},{"w":150,"r":2}]', '[{"w":100,"r":5}]', 'null', '[{"w":25,"r":8},{"w":35,"r":5}]',
+        check(wu == ['[{"w":90,"r":8},{"w":140,"r":3}]', '[{"w":100,"r":5}]', 'null', '[{"w":25,"r":8},{"w":35,"r":5}]',
                      '25 + 5 + 2.5 each side', True, True, 'Bench on notch 4. Log total: plates on both sides + 25 lb bar.', True],
               "Warm-ups: a ladder from today's target on the first heavy lift, one set on the next for the same muscle, none on light lifts")
         # Off days: two sets under target on the first lift asks whether to take it easier; the choice only changes today.
