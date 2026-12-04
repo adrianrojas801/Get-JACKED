@@ -72,17 +72,19 @@ jobs:
     name: Smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Playwright's own image already has Chromium and every system library it needs, so the job no longer
+    # downloads them from the Ubuntu mirrors on each run (a slow mirror once made this job time out).
+    # Keep the image tag and the pip version the same.
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.65.3-noble
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install Playwright + Chromium
-        run: |
-          pip install playwright
-          python -m playwright install --with-deps chromium
+      - name: Playwright (matches the image)
+        run: pip install -q playwright==1.65.3
       - name: Sign-in, save, import, reload, all tabs
-        run: python tests/smoke.py
+        run: python3 tests/smoke.py
 
   secrets:
     name: Secret scan
