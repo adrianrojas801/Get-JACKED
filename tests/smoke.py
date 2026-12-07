@@ -406,7 +406,7 @@ async def main():
               and await page.locator("button[data-act=wstart]").count() == 1, "Before you start, every exercise is folded and Start workout shows")
         await page.click("button[data-act=wstart]"); await idle(page, 500)
         app = await page.inner_text("#app")
-        check("no new best in 3 sessions" in app.lower() and "110 × 12, 12, 12" in app, "A stalled lift gets a back-off suggestion and a lighter target")
+        check("no new best since" in app.lower() and "10% lighter" in app and "110 × 12, 12, 12" in app, "A stalled lift gets a back-off suggestion and a lighter target")
         check("40 × 11, 10, 9" in app and await page.locator("button.exrow").count() == 1 and await page.locator(".exopen").count() == 1
               and await page.locator("button[data-act=wstart]").count() == 0,
               "Start opens the first exercise, the rest fold to a line with today's target")
@@ -493,7 +493,7 @@ async def main():
           const same=musFor('Smith bench press').p.some(k=>musFor('Chest press machine').p.includes(k));
           let w=run([10,10,10],[9,8,8]);const r1=JSON.stringify(w.tired||null);
           const last=lastFor('Chest press machine',today()).date===D(9),stall=liftHistory('Chest press machine',today()).filter(x=>x.skip).length;
-          const card=exCard(w,D(2)+'_zz',1,true).includes('Under target after extra work on Smith bench press');
+          const card=exCard(w,D(2)+'_zz',1,true).includes('Tired from Smith bench press earlier');
           const r2=JSON.stringify(run([9,8,8],[9,8,8]).tired||null);
           const r3=JSON.stringify(run([10,10,10],[11,10,10]).tired||null);
           S.workouts[D(5)+'_y']={date:D(5),prog:'y',updated:2,ex:[B(ds(100,[9,8,8]))],tired:{[liftKey('Chest press machine')]:'Smith bench press'}};

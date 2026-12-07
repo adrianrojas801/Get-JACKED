@@ -288,6 +288,10 @@ details.pday summary::-webkit-details-marker{display:none}
 .pex li{align-items:flex-start}
 .pnums{display:grid;grid-template-columns:1fr 1.2fr 1.2fr 1.2fr;gap:6px;margin-top:6px}
 .target{font-size:13.5px;margin-top:4px;color:var(--accent)}
+.target .why{font-weight:600;margin-left:6px;color:var(--muted)}
+.target .why .good{color:var(--accent)}
+.exnote{margin-top:4px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.exnote.open{display:block}
 .pbtns{display:flex;flex-direction:column;gap:4px}.pbtns button.small{min-width:36px;padding:6px 0}
 .pbtns button.qx{color:var(--bad)}
 #auth .ok{color:var(--good);font-size:13px}

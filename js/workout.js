@@ -226,8 +226,8 @@ function warmLine(w,i,tg){
 // Rest after a warm-up set: short, so you don't cool down. 60 s between warm-ups, 90 s after the last one before the first work set.
 const WARM_REST=[60,90];
 function offHint(e,tg){
-  if(!heavyEx(e))return 'Off day: same weight. A rep or two fewer is fine.';
-  return `<span class="warn">Off day: about 10% lighter today${tg&&tg[0]&&tg[0].w?` (${tg[0].w} lbs)`:''}, same reps.</span>`;
+  if(!heavyEx(e))return 'Off day: same weight, a rep or two fewer is fine.';
+  return `<span class="warn">Off day: about 10% lighter, same reps.</span>`;
 }
 // What a blank set gets logged as: today's target, or the weight you used on the set before if you changed it.
 // The note the program gives this exercise (a swapped-in lift keeps its own). Plates need it: "Calf raise" says Smith only in its note.
@@ -261,9 +261,16 @@ function exCard(w,id,i,open){
   const now=e.sets.findIndex(s=>!s.d),inp=(j,f,s,cls='')=>{const t=tg&&tg[j];return `<input class="${cls}" type="number" inputmode="${f==='w'?'decimal':'numeric'}" ${f==='w'?'step="2.5"':''} data-w="${i}" data-s="${j}" data-f="${f}" value="${s[f]}" placeholder="${f==='w'?(t?(t.w||'BW'):'lbs'):(t?t.r:'reps')}" aria-label="Set ${j+1} ${f==='w'?'weight':'reps'}">`};
   const stepper=(j,f,s,unit,by)=>`<div class="stp"><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="-${by}" aria-label="${by} less">−</button><label>${inp(j,f,s)}<span>${unit}</span></label><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="${by}" aria-label="${by} more">+</button></div>`;
   let h=`<div class="card exopen ${done===e.sets.length?'exdone':''}"><div class="row between"><div class="grow"><b>${tag}${esc(e.n)}</b><div class="muted">${e.sets.length} × ${esc(e.r)} · rest ${Math.floor(restOf(w,e)/60)}:${pad(restOf(w,e)%60)}</div></div>${exFig(e.n)}<button class="small" data-act="swap" data-i="${i}">Swap</button></div>`;
-  {const nt=exNote(w,e);if(nt)h+=`<div class="muted" style="margin-top:4px">${esc(nt)}</div>`}
+  // The program note stays on one line; tap it to read the rest.
+  {const nt=exNote(w,e),k=liftKey(e.n),op=S.noteOpen&&S.noteOpen[k];if(nt)h+=`<div class="exnote muted ${op?'open':''}" data-act="notetog" data-k="${esc(k)}" role="button" aria-expanded="${op?'true':'false'}">${esc(nt)}</div>`}
   if(S.swap===i)h+=`<div class="banner"><label class="f">Replace with<input id="swapname" value="${esc(e.n)}"></label><div class="row wrap" style="margin-top:8px"><button class="small" data-act="swapone" data-i="${i}">Today only</button>${e.ti!=null?`<button class="small primary" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`;
-  h+=`<div class="muted" style="margin-top:6px">${last?`Last (${short(last.date)}): `+last.sets.map(s=>`${num(s.w)??'BW'}×${s.r}`).join(' · '):'No history yet.'}</div><div class="hint">${offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall)}</div>${tiredIn(w,e.n)?`<div class="muted" style="margin-top:4px">Under target after extra work on ${esc(w.tired[liftKey(e.n)])}. Next time aims from your last normal session.</div>`:''}${tg?`<div class="target">Today: <b>${targetText(tg)}</b></div>`:''}${warmLine(w,i,tg)}<div class="setlist">`;
+  // Last time, then today's target with its reason in a few words ("+1 rep", "+10 lbs"). Off days and stalls get one short line.
+  const why=offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall),line=!tg||!last||/class="warn"|^Off day/.test(why);
+  h+=`<div class="muted" style="margin-top:6px">${last?`Last ${short(last.date)}: ${targetText(last.sets.map(s=>({w:num(s.w)||0,r:num(s.r)})))}`:'No history yet.'}</div>`
+    +(tg?`<div class="target">Today: <b>${targetText(tg)}</b>${line?'':` <span class="why">${why}</span>`}</div>`:'')
+    +(line&&why?`<div class="hint">${why}</div>`:'')
+    +(tiredIn(w,e.n)?`<div class="muted" style="margin-top:4px">Tired from ${esc(w.tired[liftKey(e.n)])} earlier: next time’s target stays put.</div>`:'')
+    +`${warmLine(w,i,tg)}<div class="setlist">`;
   e.sets.forEach((s,j)=>{
     // The set you're on gets big − / + controls and a wide Done button. The others stay as compact rows you can still edit.
     if(j===now)h+=`<div class="setnow"><div class="setlabel">Set ${j+1} of ${e.sets.length}</div><div class="stps">${stepper(j,'w',s,'lbs',5)}${stepper(j,'r',s,'reps',1)}</div><div class="plates" id="pl${i}" data-j="${j}">${platesLine(w,i,j)}</div><button class="primary big" data-act="setdone" data-i="${i}" data-j="${j}">Done</button></div>`;
