@@ -185,8 +185,13 @@ function warmLine(w,i,tg){
   if(!tg)return `<div class="warm"><b>Warm-up</b> <span class="muted">(don’t log)</span><div>2 light sets: about half, then three-quarters of your working weight.</div></div>`;
   const steps=warmupFor(w,i,tw);if(!steps)return '';
   const pe={n:e.n,note:exNote(w,e)};
-  return `<div class="warm"><b>Warm-up</b> <span class="muted">(don’t log)</span>${steps.map(x=>{const p=warmPlates(pe,x.w);return `<div>${x.w} × ${x.r}${p?` <span class="muted">· ${p}</span>`:''}</div>`}).join('')}</div>`;
+  const done=S.warmDone||{},key=k=>wid(w.date,w.prog)+'_'+i+'_'+k;
+  return `<div class="warm"><b>Warm-up</b> <span class="muted">(don’t log)</span>${steps.map((x,k)=>{const p=warmPlates(pe,x.w),last=k===steps.length-1;
+    return `<div class="warmrow"><span>${x.w} × ${x.r}${p?` <span class="muted">· ${p}</span>`:''}</span>${done[key(k)]?'<span class="warmok">✓</span>'
+      :`<button class="small" data-act="warmgo" data-k="${esc(key(k))}" data-v="${last?WARM_REST[1]:WARM_REST[0]}" aria-label="Warm-up set ${k+1} done, start ${last?WARM_REST[1]:WARM_REST[0]} seconds">Done</button>`}</div>`}).join('')}</div>`;
 }
+// Rest after a warm-up set: short, so you don't cool down. 60 s between warm-ups, 90 s after the last one before the first work set.
+const WARM_REST=[60,90];
 function offHint(e,tg){
   if(!heavyEx(e))return 'Off day: same weight. A rep or two fewer is fine.';
   return `<span class="warn">Off day: about 10% lighter today${tg&&tg[0]&&tg[0].w?` (${tg[0].w} lbs)`:''}, same reps.</span>`;

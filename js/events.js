@@ -129,6 +129,7 @@ app.addEventListener('click',e=>{
   else if(act==='setadd'){const w=curWorkout();const st=w.ex[i].sets;const l=st[st.length-1];st.push({w:l?l.w:'',r:'',d:false});putWorkout(w);render()}
   else if(act==='setdel'){const w=curWorkout();const st=w.ex[i].sets;if(st.length>1&&!st[st.length-1].d){st.pop();putWorkout(w);render()}}
   else if(act==='rest')startTimer(+ds.v);
+  else if(act==='warmgo'){S.warmDone=S.warmDone||{};S.warmDone[ds.k]=true;render();startTimer(+ds.v)}
   else if(act==='swap'){S.swap=S.swap===i?null:i;render()}
   else if(act==='reorder'){S.reorder=!S.reorder;S.swap=null;S.exOpen=null;render()}
   else if(act==='mv'){const w=curWorkout();const j=i+(+ds.v);if(j<0||j>=w.ex.length)return;const t=w.ex[i];w.ex[i]=w.ex[j];w.ex[j]=t;S.exOpen=null;putWorkout(w);render()}
