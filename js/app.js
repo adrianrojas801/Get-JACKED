@@ -59,20 +59,32 @@ async function loadStepLink(){try{const {data}=await SB.from('step_tokens').sele
 async function newStepLink(){const {data,error}=await SB.rpc('new_steps_token');if(error||!data){S.stepMsg='Couldn’t make the link. Try again in a minute.';return render()}S.stepMsg='';S.stepTok=data;S.stepLink={created_at:new Date().toISOString(),last_used:null};render()}
 async function stopStepLink(){try{await SB.from('step_tokens').delete().eq('user_id',ME.user.id)}catch(e){}S.stepTok=null;S.stepLink=false;render()}
 const copyRow=(label,v)=>`<label class="f" style="margin-top:8px">${label}<span class="row"><input readonly value="${esc(v)}" class="grow"><button class="small" type="button" data-act="cp" data-cp="${esc(v)}">Copy</button></span></label>`;
-// The Repeat that turns each Health sample into one line of text. parts: the sample details, in order, joined by |.
-const repeatSteps=parts=>`<li>Add <b>Repeat with Each</b> (it repeats over the Health Samples). Inside it, add one <b>Text</b> action with ${parts.map(x=>`<b>${x}</b>`).join(', a <code>|</code>, ')}, and no spaces. To get each one, tap <b>Repeat Item</b>, then pick the detail. For the two dates, set Date Format to <b>ISO 8601</b> and turn on <b>Include ISO 8601 Time</b>.</li>
-     <li>After <b>End Repeat</b>, add <b>Combine Text</b>: <b>Repeat Results</b>, with <b>New Lines</b>.</li>`;
+// The Repeat that turns each Health sample into one line of text, spelled out tap by tap (people build this on a phone).
+// parts: the sample details, in order, joined by |.
+const repeatSteps=parts=>`<li>Search for <b>Repeat with Each</b> and add it under Find Health Samples. It should say <b>Repeat with each item in Health Samples</b>.</li>
+     <li>Search for <b>Text</b> and add it. Press and hold it, and drag it <b>between</b> “Repeat with each item in” and “End Repeat”.</li>
+     <li>Fill in the Text box with ${parts.length} details from <b>Repeat Item</b>, with a <code>|</code> between them and no spaces:
+      <ul>
+       <li>Tap inside the box. In the bar above the keyboard, tap <b>Repeat Item</b>. Don’t see it? Swipe that bar left. Still not there? Tap <b>Select Variable</b>, then tap the “Repeat with each item in” block. Don’t pick “Health Samples”: that’s the whole list.</li>
+       <li>Tap the blue <b>Repeat Item</b> bubble and pick <b>Start Date</b>. In the same menu set <b>Date Format</b> to <b>ISO 8601</b> and turn on <b>Include ISO 8601 Time</b>.</li>
+       <li>Type <code>|</code> (tap <b>123</b>, then <b>#+=</b>).</li>
+       <li>Add Repeat Item again, tap it, pick <b>End Date</b>, same ISO 8601 settings. Type <code>|</code>.</li>
+       <li>Add Repeat Item again and leave it on <b>Value</b> (the menu shows a check next to Value; the bubble still says “Repeat Item”, which is fine).${parts.includes('Source')?' Type <code>|</code>, add Repeat Item once more, tap it and pick <b>Source</b>.':''}</li>
+      </ul>
+      It should read <b>${parts.join('|')}</b>.</li>
+     <li>Search for <b>Combine Text</b> and drag it just under <b>End Repeat</b>. Set it to <b>Repeat Results</b> with <b>New Lines</b>.</li>`;
 const repeatTip=`<p class="muted">If you can’t pick a detail inside the Text action, add <b>Get Details of Health Sample</b> (and <b>Format Date</b> for the dates) before the Text instead.</p>`;
-// tok: true while the token is on screen (first setup), false when adding to a Shortcut that already works.
+const urlTip=end=>`Copy the URL with the button below instead of typing it: it must end in <code>${end}</code> exactly.`;
+// tok: true while the token is on screen (first setup), false when changing a Shortcut that already works.
 function stepsHelp(tok){
   return `<ol class="plain" style="padding-left:20px">
      ${tok?'<li>Open the <b>Shortcuts</b> app, tap <b>+</b> and name it “Send steps”.</li>':''}
-     <li>${tok?'Add':'Keep'} <b>Find Health Samples</b> with the type <b>Steps</b> and the filter <b>Start Date is today</b>. Leave <b>Group By</b> off.${tok?' Allow Health access if asked.':' Delete the <b>Calculate Statistics</b> action under it.'}</li>
+     <li>${tok?'Add':'Keep'} <b>Find Health Samples</b> with <b>Type is Steps</b> and <b>Start Date is today</b>. Leave <b>Group by</b> on <b>None</b>: grouping adds your iPhone and Watch together.${tok?' Allow Health access if asked.':' Delete the <b>Calculate Statistics</b> action if you have one.'}</li>
      ${repeatSteps(['Start Date','End Date','Value','Source'])}
      ${tok?'<li>Add <b>Date</b> and leave it on <b>Current Date</b>. Then add <b>Format Date</b>, set Date Format to <b>Custom</b> and type <code>yyyy-MM-dd</code>.</li>':''}
-     <li>${tok?'Add <b>Get Contents of URL</b>. Paste the URL below, set Method to <b>POST</b>, and under Headers add <code>apikey</code> with the key below.':'In the steps <b>Get Contents of URL</b>, paste the new URL below.'}</li>
-     <li>${tok?'Set Request Body to <b>JSON</b> and add three fields: <code>p_token</code> (Text, the token below), <code>p_samples</code> (Text, the Combined Text) and <code>p_date</code> (Text, the Formatted Date).':'In its JSON body, delete <code>p_steps</code> and add <code>p_samples</code> (Text, the Combined Text). Keep <code>p_token</code> and <code>p_date</code>.'}</li>
-     <li>Tap ▶. You should see <b>ok</b> and a step count that matches today’s Steps in the Health app, within a few steps.</li>
+     <li>${tok?'Add <b>Get Contents of URL</b>. '+urlTip('log_step_samples')+' Tap the <b>&gt;</b> next to it, set Method to <b>POST</b>, and under Headers add <code>apikey</code> with the key below.':'In the steps <b>Get Contents of URL</b>, replace the URL with the one below. '+urlTip('log_step_samples')}</li>
+     <li>${tok?'Set Request Body to <b>JSON</b> and add three Text fields: <code>p_token</code> (the token below), <code>p_samples</code> (pick <b>Combined Text</b>) and <code>p_date</code> (pick <b>Formatted Date</b>).':'Tap the <b>&gt;</b> next to the URL. Under Request Body, swipe left on <code>p_steps</code> to delete it, tap <b>Add new field → Text</b>, type <code>p_samples</code> and pick <b>Combined Text</b> as the value. Keep <code>p_token</code> and <code>p_date</code>.'}</li>
+     <li>Tap ▶. You should see something like <b>ok: 6200 steps</b>. Compare it with today’s Steps in the Health app: they should be close.</li>
      ${tok?'<li>Open the <b>Automation</b> tab, tap <b>+</b>, choose <b>App</b>, and pick an app you open every day, ideally one you use before bed. Set it to <b>Is Opened</b>, choose <b>Run Immediately</b>, and have it run “Send steps”. Don’t use Time of Day: your iPhone can’t read Health while it’s locked, so a timed run can send nothing. Each time you open that app it sends your steps so far, and the last one of the day is what counts.</li>':''}
     </ol>${repeatTip}
     <p class="muted">With an Apple Watch, your iPhone and Watch both count the same walking. The app merges them like the Health app: Watch steps first, iPhone steps only for times the Watch wasn’t recording.</p>
@@ -81,12 +93,14 @@ function stepsHelp(tok){
 // Sleep rides on the same Shortcut and token: it sends the raw Health samples and log_sleep() does the math.
 function sleepHelp(tok){
   return `<h3 style="margin:14px 0 4px">Add sleep from your Apple Watch</h3>
-    <p class="muted" style="margin-top:0">${tok?'Add these to the same Shortcut, after the steps.':'Open your “Send steps” Shortcut and add these after the steps. Use the same token: it’s in the steps <b>Get Contents of URL</b> action, under <code>p_token</code>.'} Your Watch needs to track sleep (Health → Sleep → set up a sleep schedule).</p>
+    <p class="muted" style="margin-top:0">First, set up the Watch: in the iPhone <b>Watch</b> app, open <b>Sleep</b> and turn on <b>Track Sleep with Apple Watch</b>. In <b>Health → Browse → Sleep → Full Schedule &amp; Options</b>, make sure your sleep schedule covers <b>every night</b>, Friday and Saturday too. Then wear the Watch to bed with at least 30% battery.</p>
+    <p class="muted">${tok?'Add these to the same Shortcut, after the steps.':'Open your “Send steps” Shortcut and add these at the end, after the steps. Use the same token: it’s in the steps <b>Get Contents of URL</b>, under <code>p_token</code>.'}</p>
     <ol class="plain" style="padding-left:20px">
-     <li>Add <b>Find Health Samples</b>. Set the type to <b>Sleep Analysis</b>, add the filter <b>Start Date is in the last 2 days</b>, and sort by <b>Start Date</b>.</li>
+     <li>Search for <b>Find Health Samples</b> and add it. Set <b>Type is Sleep</b> (older iPhones call it Sleep Analysis) and change the date filter to <b>Start Date is in the last 2 days</b>. Leave Group by on None.</li>
+     <li>Search for <b>If</b> and add it right under. Set it to <b>Health Samples has any value</b>. Everything below goes between <b>If</b> and <b>End If</b>, so a night without the Watch doesn’t stop the Shortcut with a pop-up.</li>
      ${repeatSteps(['Start Date','End Date','Value'])}
-     <li>Add <b>Get Contents of URL</b> with the sleep URL below, Method <b>POST</b> and the same <code>apikey</code> header. Request Body <b>JSON</b> with two fields: <code>p_token</code> (Text, your token) and <code>p_samples</code> (Text, this second Combined Text).</li>
-     <li>Tap ▶. You should see <b>ok</b> with last night’s hours, and Sleep fills in on Today. Your automation already runs it, so there’s nothing else to set up.</li>
+     <li>Add a second <b>Get Contents of URL</b> with the sleep URL below. ${urlTip('log_sleep')} Tap <b>&gt;</b>: Method <b>POST</b>, header <code>apikey</code> (the same key as the steps one), Request Body <b>JSON</b> with two Text fields: <code>p_token</code> (your token) and <code>p_samples</code> (pick this second <b>Combined Text</b>).</li>
+     <li>The morning after a night with the Watch, tap ▶. You should see <b>ok: 7.4 h of sleep</b>, and Sleep fills in on Today. “No Samples Found” means there’s no Watch sleep yet; if it keeps happening, go to <b>Health → Sharing → Apps → Shortcuts</b> and turn on <b>Sleep</b>.</li>
     </ol>${repeatTip}
     <p class="muted">Only time asleep counts. Time in bed and time awake are left out, and if both your Watch and iPhone recorded the same night it’s counted once.</p>
     ${copyRow('Sleep URL',CFG.url+'/rest/v1/rpc/log_sleep')}`;

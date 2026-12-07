@@ -680,13 +680,13 @@ async def main():
         check("Get Contents of URL" in app and "/rest/v1/rpc/log_step_samples" in await page.content() and "tok_" in await page.content()
               and "Calculate Statistics" not in app and "Source" in app,
               "Automatic steps shows the Shortcut steps, URL and token")
-        check("Sleep Analysis" in app and "/rest/v1/rpc/log_sleep" in await page.content(), "Setup also shows how to add Apple Watch sleep")
+        check("Type is Sleep" in app and "Track Sleep with Apple Watch" in app and "/rest/v1/rpc/log_sleep" in await page.content(), "Setup also shows how to add Apple Watch sleep")
         await page.click("button[data-act=stepdone]"); await idle(page, 200)
-        check("Automatic steps are on" in await page.inner_text("#app") and "Sleep Analysis" not in await page.inner_text("#app"),
+        check("Automatic steps are on" in await page.inner_text("#app") and "Type is Sleep" not in await page.inner_text("#app"),
               "Automatic steps shows as on afterwards")
         await page.click("button[data-act=sleephelp]"); await idle(page, 200)
         app = await page.inner_text("#app")
-        check("Sleep Analysis" in app and "p_samples" in app and "/rest/v1/rpc/log_sleep" in await page.content() and "tok_" not in await page.content(),
+        check("Type is Sleep" in app and "Has any value".lower() in app.lower() and "p_samples" in app and "/rest/v1/rpc/log_sleep" in await page.content() and "tok_" not in await page.content(),
               "Add sleep shows the sleep steps for an existing Shortcut, without showing a token again")
         await page.click("button[data-act=sleephelp]"); await idle(page, 200)
         await page.click("button[data-act=stepshelp]"); await idle(page, 200)
