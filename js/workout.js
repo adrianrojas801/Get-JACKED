@@ -139,7 +139,7 @@ function cardioCard(date){
 const setsLeft=e=>e.sets.some(s=>!s.d);
 // A workout is under way once Start workout is tapped (or a set is logged), and stays that way when finished.
 const wLive=w=>!!w&&!!(w.t0||w.done);
-const targetOf=(w,id,e)=>{const last=lastFor(e.n,w.date,id),stall=stallOf(liftHistory(e.n,w.date,id).filter(x=>!isOff(S.workouts[x.id]))),ex=withJump(e,w.prog);
+const targetOf=(w,id,e)=>{const last=lastFor(e.n,w.date,id),stall=stallOf(liftHistory(e.n,w.date,id)),ex=withJump(e,w.prog);
   let tg=targetFor(last,ex,stall);if(tg&&offLight(w,e))tg=tg.map(t=>t.w>0?{w:offLower(t.w,ex),r:t.r}:t);return {last,stall,tg}};
 // ---------- off days ----------
 // When the first 2 sets of the day's first lift both come in under target (2+ reps short at the target weight, or a
@@ -158,6 +158,39 @@ function offTrigger(w,id){
   const miss=j=>{const t=tg[j],s=e.sets[j];if(!t)return false;const W=num(s.w)||0,R=num(s.r)||0;return (t.w>0&&W<t.w)||(W===t.w&&R<=t.r-2)};
   return miss(idx[0])&&miss(idx[1])?i:null;
 }
+// ---------- tired from earlier work ----------
+// A lift that comes in under target after an earlier lift today for the same main muscle went well over its target
+// (2+ reps more than planned in total, counting extra sets) was tired from that extra work, not going backwards.
+// w.tired maps the lift (liftKey) to the earlier lift's name. lastFor skips it and stallOf leaves it out, so next time
+// aims from the last normal session. Only once in a row: if that lift was already marked last session, this one counts.
+const TIRED_EXTRA=2;
+// Done sets against today's target, in reps at the target weight (estimated from e1rm, so a heavier or lighter weight
+// counts fairly). Negative: under target. Extra sets count in full. null without a target or a done set.
+function vsTarget(e,tg){
+  if(!tg||!tg.length)return null;
+  const eq=(s,t)=>{const W=num(s.w)||0,R=num(s.r)||0;return t.w>0&&W>0?30*(e1rm(W,R)/t.w-1):R};
+  let d=0,any=false;
+  e.sets.forEach((s,j)=>{if(!s.d||!num(s.r))return;any=true;const t=tg[j];d+=t?eq(s,t)-t.r:eq(s,tg[tg.length-1])});
+  return any?d:null;
+}
+function tiredOf(w,id){
+  const out={};if(isOff(w))return out;
+  const score=(e)=>vsTarget(e,targetOf(w,id,e).tg);
+  w.ex.forEach((e,i)=>{
+    const d=score(e);if(d==null||d>-0.5)return;
+    const main=(musFor(e.n)||{p:[]}).p;if(!main.length)return;
+    const by=w.ex.slice(0,i).find(x=>(musFor(x.n)||{p:[]}).p.some(k=>main.includes(k))&&(score(x)||0)>=TIRED_EXTRA);
+    if(!by)return;
+    // Once in a row: the lift's previous session (any kind) mustn't already be marked.
+    const prev=Object.entries(S.workouts).filter(([k,x])=>k!==id&&x&&x.date<=w.date&&(x.ex||[]).some(y=>sameLift(y.n,e.n)&&setsDone(y).length))
+      .sort((a,b)=>b[1].date.localeCompare(a[1].date)||(b[1].updated||0)-(a[1].updated||0))[0];
+    if(prev&&tiredIn(prev[1],e.n))return;
+    out[liftKey(e.n)]=by.n;
+  });
+  return out;
+}
+// Called by putWorkout on every change, so the mark follows edits to either lift.
+function markTired(w){if(!w||!w.date||!Array.isArray(w.ex))return;const t=tiredOf(w,wid(w.date,w.prog));if(Object.keys(t).length)w.tired=t;else delete w.tired}
 function offCard(w,k){
   const e=k!=null?w.ex[k]:null;
   return coachOpen('Off day?')+`<p>${e?`Your first 2 sets of ${esc(e.n)} came in under target. `:''}Take it easier for the rest of today?</p>
@@ -230,7 +263,7 @@ function exCard(w,id,i,open){
   let h=`<div class="card exopen ${done===e.sets.length?'exdone':''}"><div class="row between"><div class="grow"><b>${tag}${esc(e.n)}</b><div class="muted">${e.sets.length} × ${esc(e.r)} · rest ${Math.floor(restOf(w,e)/60)}:${pad(restOf(w,e)%60)}</div></div>${exFig(e.n)}<button class="small" data-act="swap" data-i="${i}">Swap</button></div>`;
   {const nt=exNote(w,e);if(nt)h+=`<div class="muted" style="margin-top:4px">${esc(nt)}</div>`}
   if(S.swap===i)h+=`<div class="banner"><label class="f">Replace with<input id="swapname" value="${esc(e.n)}"></label><div class="row wrap" style="margin-top:8px"><button class="small" data-act="swapone" data-i="${i}">Today only</button>${e.ti!=null?`<button class="small primary" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`;
-  h+=`<div class="muted" style="margin-top:6px">${last?`Last (${short(last.date)}): `+last.sets.map(s=>`${num(s.w)??'BW'}×${s.r}`).join(' · '):'No history yet.'}</div><div class="hint">${offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall)}</div>${tg?`<div class="target">Today: <b>${targetText(tg)}</b></div>`:''}${warmLine(w,i,tg)}<div class="setlist">`;
+  h+=`<div class="muted" style="margin-top:6px">${last?`Last (${short(last.date)}): `+last.sets.map(s=>`${num(s.w)??'BW'}×${s.r}`).join(' · '):'No history yet.'}</div><div class="hint">${offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall)}</div>${tiredIn(w,e.n)?`<div class="muted" style="margin-top:4px">Under target after extra work on ${esc(w.tired[liftKey(e.n)])}. Next time aims from your last normal session.</div>`:''}${tg?`<div class="target">Today: <b>${targetText(tg)}</b></div>`:''}${warmLine(w,i,tg)}<div class="setlist">`;
   e.sets.forEach((s,j)=>{
     // The set you're on gets big − / + controls and a wide Done button. The others stay as compact rows you can still edit.
     if(j===now)h+=`<div class="setnow"><div class="setlabel">Set ${j+1} of ${e.sets.length}</div><div class="stps">${stepper(j,'w',s,'lbs',5)}${stepper(j,'r',s,'reps',1)}</div><div class="plates" id="pl${i}" data-j="${j}">${platesLine(w,i,j)}</div><button class="primary big" data-act="setdone" data-i="${i}" data-j="${j}">Done</button></div>`;

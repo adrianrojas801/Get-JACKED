@@ -50,14 +50,14 @@ function bestSet(e){
   for(const s of (wt.length?wt:sets)){const W=num(s.w)||0,R=num(s.r),v=W?e1rm(W,R):R;if(!b||v>b.v)b={v,bw:!W,top:`${W||'BW'}×${R}`}}
   return b;
 }
-// One entry per session the lift was done in, oldest first: {id,date,v,bw,top}.
+// One entry per session the lift was done in, oldest first: {id,date,v,bw,top,skip}. skip: an off day, or tired from earlier work.
 // Once a lift has weighted sessions, bodyweight-only ones are left out so the numbers stay comparable.
 function liftHistory(name,upTo,excludeId){
   const out=[];
   for(const [id,w] of Object.entries(S.workouts)){
     if(!w||id===excludeId||(upTo&&w.date>upTo))continue;
     let b=null;for(const e of w.ex||[])if(sameLift(e.n,name)){const x=bestSet(e);if(x&&(!b||x.v>b.v))b=x}
-    if(b)out.push(Object.assign({id,date:w.date},b));
+    if(b)out.push(Object.assign({id,date:w.date,skip:isOff(w)||tiredIn(w,name)},b));
   }
   out.sort((a,b)=>a.date.localeCompare(b.date));
   return out.some(x=>!x.bw)?out.filter(x=>!x.bw):out;
@@ -65,7 +65,9 @@ function liftHistory(name,upTo,excludeId){
 const bestOf=hist=>hist.reduce((m,x)=>!m||x.v>m.v?x:m,null);
 const daysBetween=(a,b)=>Math.round((parseKey(b)-parseKey(a))/864e5);
 // A stall is 3+ sessions and 2+ weeks without beating the best. Returns {n,since} or null.
+// Off days and sessions tired from earlier work don't count toward a stall.
 function stallOf(hist){
+  hist=hist.filter(x=>!x.skip);
   const top=bestOf(hist);if(!top)return null;
   const after=hist.filter(x=>x.date>top.date);
   return after.length>=3&&daysBetween(top.date,after[after.length-1].date)>=14?{n:after.length,since:top.date}:null;
