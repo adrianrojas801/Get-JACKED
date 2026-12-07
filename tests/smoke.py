@@ -484,6 +484,23 @@ async def main():
         check(btns == ["60", "90"] and t1 in ("1:00", "0:59") and left == 1 and ticks == 1 and t2 in ("1:30", "1:29"),
               "Warm-up Done ticks the set off and starts 60 s between warm-ups, 90 s before the first work set")
         await page.evaluate("stopTimer(); S.warmDone = {}; render()"); await idle(page, 100)
+        # Tired from earlier work: a lift under target after an earlier same-muscle lift went 2+ reps over doesn't lower next time.
+        tired = await page.evaluate("""(()=>{const D=k=>addDays(today(),-k),keep=clone(S.workouts);
+          const A=sets=>({n:'Smith bench press',s:3,r:'6-10',rest:150,sets}),B=sets=>({n:'Chest press machine',s:3,r:'8-12',rest:90,sets});
+          const ds=(w,rs)=>rs.map(r=>({w,r,d:true}));
+          S.workouts[D(9)+'_x']={date:D(9),prog:'x',updated:1,ex:[A(ds(135,[8,8,8])),B(ds(100,[10,10,10]))]};
+          const run=(a,b)=>{const w={date:D(2),prog:'zz',ex:[A(ds(135,a)),B(ds(100,b))]};S.workouts[D(2)+'_zz']=w;markTired(w);return w};
+          const same=musFor('Smith bench press').p.some(k=>musFor('Chest press machine').p.includes(k));
+          let w=run([10,10,10],[9,8,8]);const r1=JSON.stringify(w.tired||null);
+          const last=lastFor('Chest press machine',today()).date===D(9),stall=liftHistory('Chest press machine',today()).filter(x=>x.skip).length;
+          const card=exCard(w,D(2)+'_zz',1,true).includes('Under target after extra work on Smith bench press');
+          const r2=JSON.stringify(run([9,8,8],[9,8,8]).tired||null);
+          const r3=JSON.stringify(run([10,10,10],[11,10,10]).tired||null);
+          S.workouts[D(5)+'_y']={date:D(5),prog:'y',updated:2,ex:[B(ds(100,[9,8,8]))],tired:{[liftKey('Chest press machine')]:'Smith bench press'}};
+          const r4=JSON.stringify(run([10,10,10],[9,8,8]).tired||null);
+          S.workouts=keep;return [same,r1,last,stall,card,r2,r3,r4]})()""")
+        check(tired == [True, '{"chestpress":"Smith bench press"}', True, 1, True, 'null', 'null', 'null'],
+              "A lift under target after extra work on an earlier same-muscle lift is marked, skipped for next time and stalls, and only once in a row")
         # Off days: two sets under target on the first lift asks whether to take it easier; the choice only changes today.
         await page.evaluate("""(()=>{const w=curWorkout();window.__keepEx=clone(w.ex);window.__keepOpen=S.exOpen;const D=k=>addDays(today(),-k);
           const sq=sets=>({n:'Smith squat',s:3,r:'6-10',rest:180,sets});
