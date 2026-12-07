@@ -51,15 +51,35 @@ async function saveName(){const v=($('#acname').value||'').trim().slice(0,40);co
 async function changePassword(){const v=$('#acpw').value||'';if(v.length<8){S.pwMsg='Use at least 8 characters.';return render()}const {error}=await SB.auth.updateUser({password:v});S.pwMsg=error?(error.message||'Couldn’t change it.'):'Password changed ✓';render()}
 async function signOut(){flushAll();await sleep(300);forgetCopy();try{await SB.auth.signOut()}catch(e){}location.replace(location.pathname)}
 
-// ---------- automatic steps (an iOS Shortcut posts to log_steps with a personal token) ----------
+// ---------- automatic steps and sleep (an iOS Shortcut posts to log_steps and log_sleep with a personal token) ----------
 async function loadStepLink(){try{const {data}=await SB.from('step_tokens').select('created_at,last_used').maybeSingle();S.stepLink=data||false}catch(e){S.stepLink=false}if(S.tab==='account')softRender()}
 async function newStepLink(){const {data,error}=await SB.rpc('new_steps_token');if(error||!data){S.stepMsg='Couldn’t make the link. Try again in a minute.';return render()}S.stepMsg='';S.stepTok=data;S.stepLink={created_at:new Date().toISOString(),last_used:null};render()}
 async function stopStepLink(){try{await SB.from('step_tokens').delete().eq('user_id',ME.user.id)}catch(e){}S.stepTok=null;S.stepLink=false;render()}
 const copyRow=(label,v)=>`<label class="f" style="margin-top:8px">${label}<span class="row"><input readonly value="${esc(v)}" class="grow"><button class="small" type="button" data-act="cp" data-cp="${esc(v)}">Copy</button></span></label>`;
+// Sleep rides on the same Shortcut and token: it sends the raw Health samples and log_sleep() does the math.
+function sleepHelp(tok){
+  return `<h3 style="margin:14px 0 4px">Add sleep from your Apple Watch</h3>
+    <p class="muted" style="margin-top:0">${tok?'Add these to the same Shortcut, after the steps.':'Open your “Send steps” Shortcut and add these after the steps. Use the same token: it’s in the steps <b>Get Contents of URL</b> action, under <code>p_token</code>.'} Your Watch needs to track sleep (Health → Sleep → set up a sleep schedule).</p>
+    <ol class="plain" style="padding-left:20px">
+     <li>Add <b>Find Health Samples</b>. Set the type to <b>Sleep Analysis</b>, add the filter <b>Start Date is in the last 2 days</b>, and sort by <b>Start Date</b>.</li>
+     <li>Add <b>Repeat with Each</b> on those Health Samples. Inside the repeat:
+      <ul>
+       <li><b>Get Details of Health Sample</b>: <b>Start Date</b> of the Repeat Item, then <b>Format Date</b> with Date Format <b>ISO 8601</b> and <b>Include ISO 8601 Time</b> on.</li>
+       <li>The same for <b>End Date</b>: Get Details of the Repeat Item, then Format Date the same way.</li>
+       <li><b>Get Details of Health Sample</b>: <b>Value</b> of the Repeat Item.</li>
+       <li><b>Text</b>: the formatted start, a <code>|</code>, the formatted end, a <code>|</code>, then the Value. No spaces.</li>
+      </ul></li>
+     <li>After <b>End Repeat</b>, add <b>Combine Text</b>: Repeat Results, with <b>New Lines</b>.</li>
+     <li>Add <b>Get Contents of URL</b> with the URL below, Method <b>POST</b> and the same <code>apikey</code> header. Request Body <b>JSON</b> with two fields: <code>p_token</code> (Text, your token) and <code>p_samples</code> (Text, the Combined Text).</li>
+     <li>Tap ▶. You should see <b>ok</b> with last night’s hours, and Sleep fills in on Today. Your automation already runs it, so there’s nothing else to set up.</li>
+    </ol>
+    <p class="muted">Only time asleep counts. Time in bed and time awake are left out, and if both your Watch and iPhone recorded the same night it’s counted once.</p>
+    ${copyRow('Sleep URL',CFG.url+'/rest/v1/rpc/log_sleep')}`;
+}
 function stepsCard(){
   if(!ME.user)return '';
   if(S.stepLink===undefined){loadStepLink();return ''}
-  let h=`<div class="card"><h2>Automatic steps</h2>`;
+  let h=`<div class="card"><h2>Automatic steps and sleep</h2>`;
   if(S.stepTok)h+=`<p class="muted" style="margin-top:0">Set this up once on your iPhone. The token below is only shown now, so finish before you leave this page.</p>
     <ol class="plain" style="padding-left:20px">
      <li>Open the <b>Shortcuts</b> app, tap <b>+</b> and name it “Send steps”.</li>
@@ -72,12 +92,12 @@ function stepsCard(){
      <li>Set Request Body to <b>JSON</b> and add three fields: <code>p_token</code> (Text, the token below), <code>p_steps</code> (Number, the Statistics result) and <code>p_date</code> (Text, the Formatted Date).</li>
      <li>Tap ▶. If it works, you see <b>ok</b> and your steps show up on Today within a few seconds.</li>
      <li>Open the <b>Automation</b> tab, tap <b>+</b>, choose <b>App</b>, and pick an app you open every day, ideally one you use before bed. Set it to <b>Is Opened</b>, choose <b>Run Immediately</b>, and have it run “Send steps”. Don’t use Time of Day: your iPhone can’t read Health while it’s locked, so a timed run can send nothing. Each time you open that app it sends your steps so far, and the last one of the day is what counts.</li>
-    </ol>${copyRow('URL',CFG.url+'/rest/v1/rpc/log_steps')}${copyRow('apikey header',CFG.key)}${copyRow('p_token',S.stepTok)}
+    </ol>${copyRow('URL',CFG.url+'/rest/v1/rpc/log_steps')}${copyRow('apikey header',CFG.key)}${copyRow('p_token',S.stepTok)}${sleepHelp(true)}
     <div class="row" style="margin-top:10px"><button class="small" data-act="stepdone">Done</button></div>`;
   else if(S.stepLink)h+=`<p class="muted" style="margin-top:0">Automatic steps are on. ${S.stepLink.last_used?'Last received '+new Date(S.stepLink.last_used).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'.':'Nothing received yet.'}</p>
-    <div class="row wrap"><button class="small" data-act="stepnew">Make a new link</button><button class="small" data-act="stepoff">Turn off</button></div>
-    <div class="muted" style="margin-top:6px">A new link stops the old Shortcut until you paste the new token into it.</div>`;
-  else h+=`<p class="muted" style="margin-top:0">Have your iPhone send your Apple Health steps to the app every day, so you don’t have to type them. It takes about 5 minutes to set up in the Shortcuts app.</p><button class="small primary" data-act="stepnew">Set up automatic steps</button>`;
+    <div class="row wrap"><button class="small" data-act="sleephelp">${S.sleepHelp?'Hide sleep setup':'Add sleep'}</button><button class="small" data-act="stepnew">Make a new link</button><button class="small" data-act="stepoff">Turn off</button></div>
+    <div class="muted" style="margin-top:6px">A new link stops the old Shortcut until you paste the new token into it.</div>${S.sleepHelp?sleepHelp(false):''}`;
+  else h+=`<p class="muted" style="margin-top:0">Have your iPhone send your Apple Health steps, and your Apple Watch sleep, to the app every day, so you don’t have to type them. It takes about 5 minutes to set up in the Shortcuts app.</p><button class="small primary" data-act="stepnew">Set up automatic steps</button>`;
   if(S.stepMsg)h+=`<div class="err">${esc(S.stepMsg)}</div>`;
   return h+`</div>`;
 }

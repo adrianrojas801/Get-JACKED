@@ -146,8 +146,35 @@ def main():
         tok2 = val("select public.new_steps_token()", A)
         check(anon(f"select public.log_steps('{tok}', 1)").returncode != 0 and anon(f"select public.log_steps('{tok2}', 7000)").returncode == 0,
               "Making a new link turns the old one off")
+        # Automatic sleep: the same token, raw Health samples in, last night's hours out.
+        D = val("select current_date")
+        D1 = val("select current_date - 1"); D2 = val("select current_date - 2")
+        night = "\n".join([
+            f"{D2}T23:00:00-06:00|{D1}T07:00:00-06:00|Core",      # the night before: not counted
+            f"{D1}T23:00:00-06:00|{D}T07:30:00-06:00|In Bed",     # time in bed: not counted
+            f"{D1}T23:10:00-06:00|{D}T02:00:00-06:00|Core",       # 2:50
+            f"{D1}T23:30:00-06:00|{D}T01:00:00-06:00|Asleep",     # overlaps the Core sample: counted once
+            f"{D}T02:00:00-06:00|{D}T02:10:00-06:00|Awake",       # awake: not counted
+            f"{D}T02:10:00-06:00|{D}T03:10:00-06:00|4",           # Deep as a HealthKit code: 1:00
+            f"{D}T03:10:00-06:00|{D}T07:00:00-06:00|REM",         # 3:50
+        ])
+        q = lambda t: "'" + t.replace("'", "''") + "'"
+        r = anon(f"select public.log_sleep('{tok2}', {q(night)})")
+        check(r.returncode == 0 and val(f"select data ->> 'sleep' {today}") == "7.7" and val(f"select data ->> 'weight' {today}") == "171",
+              "The Shortcut can send last night's sleep: in bed and awake time dropped, overlaps merged, the night before ignored")
+        check(anon(f"select public.log_sleep('{tok}', {q(night)})").returncode != 0
+              and anon("select public.log_sleep('" + "0" * 64 + "', " + q(night) + ")").returncode != 0,
+              "Sleep needs the current token too")
+        check(anon(f"select public.log_sleep('{tok2}', 'hello')").returncode != 0
+              and anon(f"select public.log_sleep('{tok2}', {q('2020-01-01T23:00:00-06:00|2020-01-02T07:00:00-06:00|Core')})").returncode != 0,
+              "Unreadable samples and old nights are rejected")
+        awake_only = f"{D1}T23:00:00-06:00|{D}T07:00:00-06:00|In Bed\n{D}T03:00:00-06:00|{D}T03:10:00-06:00|Awake"
+        r = anon(f"select public.log_sleep('{tok2}', {q(awake_only)})")
+        check(r.returncode == 0 and "No sleep found" in r.stdout and val(f"select data ->> 'sleep' {today}") == "7.7",
+              "With no asleep samples nothing is changed")
         psql("delete from public.step_tokens", A)
-        check(anon(f"select public.log_steps('{tok2}', 1)").returncode != 0, "Turning automatic steps off kills the link")
+        check(anon(f"select public.log_steps('{tok2}', 1)").returncode != 0 and anon(f"select public.log_sleep('{tok2}', {q(night)})").returncode != 0,
+              "Turning automatic steps off kills the link, for sleep too")
         # Progress photos: a private bucket, one folder per person.
         obj = lambda owner, who: f"insert into storage.objects (bucket_id, name) values ('progress', '{owner}/2026-11-14_front_1.jpg')"
         psql(obj(A, A), A)
