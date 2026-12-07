@@ -124,7 +124,7 @@ function getWorkout(date,prog){
   const id=wid(date,prog);if(S.workouts[id])return clone(S.workouts[id]);
   return {date,prog,title:titleOf(prog),note:'',done:false,ex:template(prog).map(e=>({n:e.n,s:e.s,r:e.r,rest:e.rest,ss:e.ss||'',note:e.note||'',ti:e.i,sets:Array.from({length:e.s},()=>({w:'',r:'',d:false}))}))};
 }
-function putWorkout(w,delay=0){w.updated=Date.now();const id=wid(w.date,w.prog);S.workouts[id]=w;save('workouts/'+id,w,delay)}
+function putWorkout(w,delay=0){w.updated=Date.now();if(typeof markTired==='function')markTired(w);const id=wid(w.date,w.prog);S.workouts[id]=w;save('workouts/'+id,w,delay)}
 function curWorkout(){return getWorkout(S.wd,S.wp)}
 // Exercise names match ignoring capitals, spaces, hyphens and other punctuation, plurals, "machine" and "DB" vs "dumbbell",
 // so "smith bent over row" shares history with "Smith bent-over row" and "pullups" with "Pull-up".
@@ -149,11 +149,14 @@ function progEx(n,dayKey){
 // A session marked as an off day (lighter weights or fewer sets) on purpose. It is skipped when picking "last time"
 // and when looking for a stall, so a bad day doesn't pull the next targets down.
 const isOff=w=>!!w&&(w.off==='light'||w.off==='sets');
+// A lift that came in under target because an earlier lift today for the same muscle went well over its target
+// (w.tired, set by markTired in workout.js). Skipped the same way as off days, for that lift only.
+const tiredIn=(w,name)=>!!(w&&w.tired&&w.tired[liftKey(name)]);
 function lastFor(name,date,excludeId){
   const list=Object.entries(S.workouts).filter(([id,w])=>id!==excludeId&&w&&w.date<=date)
     .sort((a,b)=>b[1].date.localeCompare(a[1].date)||(b[1].updated||0)-(a[1].updated||0));
-  // Normal sessions first; off days only when the lift has no normal session yet.
-  for(const normal of [true,false])for(const [,w] of list){if(normal&&isOff(w))continue;
+  // Normal sessions first; off days (and sessions where this lift was tired from earlier work) only when there's nothing else.
+  for(const normal of [true,false])for(const [,w] of list){if(normal&&(isOff(w)||tiredIn(w,name)))continue;
     const e=(w.ex||[]).find(x=>sameLift(x.n,name));if(e){const sets=(e.sets||[]).filter(s=>s.d&&num(s.r));if(sets.length)return {date:w.date,sets};}}
   return null;
 }
