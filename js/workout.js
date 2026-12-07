@@ -193,9 +193,9 @@ function tiredOf(w,id){
 function markTired(w){if(!w||!w.date||!Array.isArray(w.ex))return;const t=tiredOf(w,wid(w.date,w.prog));if(Object.keys(t).length)w.tired=t;else delete w.tired}
 function offCard(w,k){
   const e=k!=null?w.ex[k]:null;
-  return coachOpen('Off day?')+`<p>${e?`Your first 2 sets of ${esc(e.n)} came in under target. `:''}Take it easier for the rest of today?</p>
+  return coachOpen('Off day?')+`<p>${e?`First 2 sets of ${esc(e.n)} came in under target. `:''}Take it easier today?</p>
     <div class="row wrap"><button class="small primary" data-act="offday" data-v="light">Lighter weight</button><button class="small" data-act="offday" data-v="sets">Fewer sets</button><button class="small" data-act="offday" data-v="no">Keep going</button></div>
-    <div class="muted" style="margin-top:6px">Lighter: about 10% off the heavy lifts, same reps. Fewer sets: one less set on each exercise left. Either way, next time aims from your last normal session.</div></div>`;
+    <div class="muted" style="margin-top:6px">Lighter: about 10% off heavy lifts. Fewer sets: one less on each exercise. Next time’s targets don’t drop.</div></div>`;
 }
 // ---------- warm-ups ----------
 // Before the first set of a heavy lift (program rest 2:00+), show warm-up sets worked out from today's first target:
@@ -226,8 +226,8 @@ function warmLine(w,i,tg){
 // Rest after a warm-up set: short, so you don't cool down. 60 s between warm-ups, 90 s after the last one before the first work set.
 const WARM_REST=[60,90];
 function offHint(e,tg){
-  if(!heavyEx(e))return 'Off day: same weight. A rep or two fewer is fine.';
-  return `<span class="warn">Off day: about 10% lighter today${tg&&tg[0]&&tg[0].w?` (${tg[0].w} lbs)`:''}, same reps.</span>`;
+  if(!heavyEx(e))return 'Off day: same weight, a rep or two fewer is fine.';
+  return `<span class="warn">Off day: about 10% lighter, same reps.</span>`;
 }
 // What a blank set gets logged as: today's target, or the weight you used on the set before if you changed it.
 // The note the program gives this exercise (a swapped-in lift keeps its own). Plates need it: "Calf raise" says Smith only in its note.
@@ -261,9 +261,16 @@ function exCard(w,id,i,open){
   const now=e.sets.findIndex(s=>!s.d),inp=(j,f,s,cls='')=>{const t=tg&&tg[j];return `<input class="${cls}" type="number" inputmode="${f==='w'?'decimal':'numeric'}" ${f==='w'?'step="2.5"':''} data-w="${i}" data-s="${j}" data-f="${f}" value="${s[f]}" placeholder="${f==='w'?(t?(t.w||'BW'):'lbs'):(t?t.r:'reps')}" aria-label="Set ${j+1} ${f==='w'?'weight':'reps'}">`};
   const stepper=(j,f,s,unit,by)=>`<div class="stp"><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="-${by}" aria-label="${by} less">−</button><label>${inp(j,f,s)}<span>${unit}</span></label><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="${by}" aria-label="${by} more">+</button></div>`;
   let h=`<div class="card exopen ${done===e.sets.length?'exdone':''}"><div class="row between"><div class="grow"><b>${tag}${esc(e.n)}</b><div class="muted">${e.sets.length} × ${esc(e.r)} · rest ${Math.floor(restOf(w,e)/60)}:${pad(restOf(w,e)%60)}</div></div>${exFig(e.n)}<button class="small" data-act="swap" data-i="${i}">Swap</button></div>`;
-  {const nt=exNote(w,e);if(nt)h+=`<div class="muted" style="margin-top:4px">${esc(nt)}</div>`}
+  // The program note stays on one line; tap it to read the rest.
+  {const nt=exNote(w,e),k=liftKey(e.n),op=S.noteOpen&&S.noteOpen[k];if(nt)h+=`<div class="exnote muted ${op?'open':''}" data-act="notetog" data-k="${esc(k)}" role="button" aria-expanded="${op?'true':'false'}">${esc(nt)}</div>`}
   if(S.swap===i)h+=`<div class="banner"><label class="f">Replace with<input id="swapname" value="${esc(e.n)}"></label><div class="row wrap" style="margin-top:8px"><button class="small" data-act="swapone" data-i="${i}">Today only</button>${e.ti!=null?`<button class="small primary" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`;
-  h+=`<div class="muted" style="margin-top:6px">${last?`Last (${short(last.date)}): `+last.sets.map(s=>`${num(s.w)??'BW'}×${s.r}`).join(' · '):'No history yet.'}</div><div class="hint">${offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall)}</div>${tiredIn(w,e.n)?`<div class="muted" style="margin-top:4px">Under target after extra work on ${esc(w.tired[liftKey(e.n)])}. Next time aims from your last normal session.</div>`:''}${tg?`<div class="target">Today: <b>${targetText(tg)}</b></div>`:''}${warmLine(w,i,tg)}<div class="setlist">`;
+  // Last time, then today's target with its reason in a few words ("+1 rep", "+10 lbs"). Off days and stalls get one short line.
+  const why=offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall),line=!tg||!last||/class="warn"|^Off day/.test(why);
+  h+=`<div class="muted" style="margin-top:6px">${last?`Last ${short(last.date)}: ${targetText(last.sets.map(s=>({w:num(s.w)||0,r:num(s.r)})))}`:'No history yet.'}</div>`
+    +(tg?`<div class="target">Today: <b>${targetText(tg)}</b>${line?'':` <span class="why">${why}</span>`}</div>`:'')
+    +(line&&why?`<div class="hint">${why}</div>`:'')
+    +(tiredIn(w,e.n)?`<div class="muted" style="margin-top:4px">Tired from ${esc(w.tired[liftKey(e.n)])} earlier: next time’s target stays put.</div>`:'')
+    +`${warmLine(w,i,tg)}<div class="setlist">`;
   e.sets.forEach((s,j)=>{
     // The set you're on gets big − / + controls and a wide Done button. The others stay as compact rows you can still edit.
     if(j===now)h+=`<div class="setnow"><div class="setlabel">Set ${j+1} of ${e.sets.length}</div><div class="stps">${stepper(j,'w',s,'lbs',5)}${stepper(j,'r',s,'reps',1)}</div><div class="plates" id="pl${i}" data-j="${j}">${platesLine(w,i,j)}</div><button class="primary big" data-act="setdone" data-i="${i}" data-j="${j}">Done</button></div>`;
@@ -294,20 +301,20 @@ const GOAL_ADJ={bulk:250,cut:-400,maintain:0};
 // Returns {A,B,ch,ok,text,adj}: adj is the calorie change to suggest (+150, −150 or 0).
 function weightTrend(end){
   const wv=d=>num(d.weight),a=win(end,7,wv),b=win(addDays(end,-7),7,wv),A=avg(a),B=avg(b),g=goalOf();
-  const o={A,B,ch:null,ok:null,adj:0,text:'Weigh in at least 3 mornings a week (after the bathroom, before eating) to see your trend.'};
+  const o={A,B,ch:null,ok:null,adj:0,text:'Weigh in 3+ mornings a week (after the bathroom, before eating) to see a trend.'};
   if(a.length<3||b.length<3)return o;
   const ch=o.ch=A-B,say=(ok,text,adj=0)=>Object.assign(o,{ok,text,adj});
   if(g==='cut'){const loss=-ch,lo=A*0.005,hi=A*0.01;
-    if(loss<lo*0.6)return say(false,`${ch>0?'Gaining':'Losing'} ${r1(Math.abs(ch))} lbs/wk. The target is ${r1(lo)}–${r1(hi)} lbs/wk. Eat about 150 cal less a day.`,-150);
-    if(loss>hi*1.25)return say(false,`Losing ${r1(loss)} lbs/wk. That’s too fast, so you’ll lose more muscle. Eat about 150 cal more a day.`,150);
-    return say(true,`Losing ${r1(loss)} lbs/wk. You’re on track.`)}
+    if(loss<lo*0.6)return say(false,`${ch>0?'Gaining':'Losing'} ${r1(Math.abs(ch))} lbs/wk (aim ${r1(lo)}–${r1(hi)}). Eat about 150 cal less.`,-150);
+    if(loss>hi*1.25)return say(false,`Losing ${r1(loss)} lbs/wk: too fast, risks muscle. Eat about 150 cal more.`,150);
+    return say(true,`Losing ${r1(loss)} lbs/wk. On track.`)}
   if(g==='maintain'){
-    if(ch>0.3)return say(false,`Up ${r1(ch)} lbs this week. Eat about 150 cal less a day if it keeps climbing.`,-150);
-    if(ch<-0.3)return say(false,`Down ${r1(-ch)} lbs this week. Eat about 150 cal more a day if it keeps dropping.`,150);
-    return say(true,`Weight is steady (${ch>=0?'+':''}${r1(ch)} lbs). You’re on track.`)}
-  if(ch<0.15)return say(false,`Gaining ${r1(ch)} lbs/wk. That’s below the 0.25–0.5 target. Add about 150 cal a day.`,150);
-  if(ch>0.6)return say(false,`Gaining ${r1(ch)} lbs/wk. That’s too fast, so more of it will be fat. Cut about 150 cal a day.`,-150);
-  return say(true,`Gaining ${r1(ch)} lbs/wk. You’re on track.`);
+    if(ch>0.3)return say(false,`Up ${r1(ch)} lbs. Eat about 150 cal less if it keeps climbing.`,-150);
+    if(ch<-0.3)return say(false,`Down ${r1(-ch)} lbs. Eat about 150 cal more if it keeps dropping.`,150);
+    return say(true,`Steady (${ch>=0?'+':''}${r1(ch)} lbs). On track.`)}
+  if(ch<0.15)return say(false,`Gaining ${r1(ch)} lbs/wk (aim 0.25–0.5). Add about 150 cal.`,150);
+  if(ch>0.6)return say(false,`Gaining ${r1(ch)} lbs/wk: too fast, more of it is fat. Cut about 150 cal.`,-150);
+  return say(true,`Gaining ${r1(ch)} lbs/wk. On track.`);
 }
 const trendText=tr=>tr.ok==null?tr.text:`<span class="${tr.ok?'good':'warn'}">${tr.text}</span>`;
 // One calorie change a week is enough: after you take it, the button turns into a note until next Sunday.

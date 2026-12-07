@@ -333,7 +333,7 @@ async def main():
         await page.click("button[data-act=checkok]"); await idle(page, 300)
         check("week check-in" not in (await page.inner_text("#app")).lower() and (await settings(page)).get("checkin") == sunday,
               "Got it puts the check-in away until next week")
-        check("same as yesterday" in app and "idea:" in app and "burrito" in (await page.inner_text(".chips")).lower()
+        check("same as yesterday" in app and "try " in app and " g for " in app and "burrito" in (await page.inner_text(".chips")).lower()
               and await page.locator(".chips button").count() == 6 and not await page.is_visible("input[data-day=sleep]"),
               "Today fits the essentials: six most-used foods, yesterday's log, a protein idea, and only the body fields you use")
         await page.click("button[data-act=bodymore]"); await idle(page, 150)
@@ -406,7 +406,7 @@ async def main():
               and await page.locator("button[data-act=wstart]").count() == 1, "Before you start, every exercise is folded and Start workout shows")
         await page.click("button[data-act=wstart]"); await idle(page, 500)
         app = await page.inner_text("#app")
-        check("no new best in 3 sessions" in app.lower() and "110 × 12, 12, 12" in app, "A stalled lift gets a back-off suggestion and a lighter target")
+        check("no new best since" in app.lower() and "10% lighter" in app and "110 × 12, 12, 12" in app, "A stalled lift gets a back-off suggestion and a lighter target")
         check("40 × 11, 10, 9" in app and await page.locator("button.exrow").count() == 1 and await page.locator(".exopen").count() == 1
               and await page.locator("button[data-act=wstart]").count() == 0,
               "Start opens the first exercise, the rest fold to a line with today's target")
@@ -493,7 +493,7 @@ async def main():
           const same=musFor('Smith bench press').p.some(k=>musFor('Chest press machine').p.includes(k));
           let w=run([10,10,10],[9,8,8]);const r1=JSON.stringify(w.tired||null);
           const last=lastFor('Chest press machine',today()).date===D(9),stall=liftHistory('Chest press machine',today()).filter(x=>x.skip).length;
-          const card=exCard(w,D(2)+'_zz',1,true).includes('Under target after extra work on Smith bench press');
+          const card=exCard(w,D(2)+'_zz',1,true).includes('Tired from Smith bench press earlier');
           const r2=JSON.stringify(run([9,8,8],[9,8,8]).tired||null);
           const r3=JSON.stringify(run([10,10,10],[11,10,10]).tired||null);
           S.workouts[D(5)+'_y']={date:D(5),prog:'y',updated:2,ex:[B(ds(100,[9,8,8]))],tired:{[liftKey('Chest press machine')]:'Smith bench press'}};
@@ -628,7 +628,7 @@ async def main():
         check(await page.evaluate("JSON.stringify([musFor('Cable woodchop').p, musFor('Hip adduction machine').p, musFor('Upright row').p, musFor('Smith squat').s])")
               == '[["obliques"],["adductors"],["sdelt","traps"],["hams","adductors"]]', "The figure knows obliques, inner thighs and more exercises")
         await page.click("ul.mlist button[data-act=focus][data-k=lats]"); await idle(page, 300)
-        check((await settings(page)).get("focus") == ["lats"] and "lats is a focus but under 10 sets" in (await page.inner_text("#app")).lower(),
+        check((await settings(page)).get("focus") == ["lats"] and "lats under 10 sets. add a few in plan" in (await page.inner_text("#app")).lower(),
               "Marking a focus muscle saves it and flags it when it's under 10 sets")
 
         # The plan adapts: a focus muscle nothing trains gets a suggested lift, applied with one tap and undoable.
@@ -665,7 +665,7 @@ async def main():
               and mine[0]["planned"] == 7 and mine[0]["last_title"] == "Back day" and mine[0]["last_workout"] == ago(0),
               "Nothing else is sent to the board")
         h2h = (await page.inner_text(".h2h")).lower().split()
-        check(h2h == ["3", "sam", "0", "you"] and "season · last 1 week" in app and "sam 1 · you 0" in app,
+        check(h2h == ["3", "sam", "0", "you"] and "season · 1 week" in app and "sam 1 · you 0" in app,
               "Head to head scores this week line by line and keeps a season count of weeks won")
         check("team goal" in app and "sam 3/3 ✓" in app and "pablo 1/7" in app and "6 workouts to go" in app,
               "The board shows the shared weekly goal")

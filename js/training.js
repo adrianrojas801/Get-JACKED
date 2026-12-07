@@ -34,13 +34,15 @@ function platesText(ex,w){
   const p=platesFor(t,bar);return p?(bar?`${bar} lb bar + `:'')+p.join(' + ')+' each side':'';
 }
 const targetText=t=>{const same=t.every(x=>x.w===t[0].w);return same?`${t[0].w||'BW'} × ${t.map(x=>x.r).join(', ')}`:t.map(x=>`${x.w||'BW'}×${x.r}`).join(' · ')};
+// The short reason next to today's target: "+1 rep", "+10 lbs", or a back-off after a stall. First time: what to pick.
+// The target line already shows the numbers, so this stays a few words.
 function hint(last,ex,stall){
-  if(!last)return 'First time: pick a weight you can do for '+ex.r.split('-')[0]+' reps with 1–2 left in the tank.';
-  const hi=+ex.r.split('-')[1];const top=Math.max(...last.sets.map(s=>num(s.w)||0));
+  if(!last)return `First time: a weight you can do for ${ex.r.split('-')[0]} reps with 1–2 left.`;
+  const hi=+ex.r.split('-')[1],top=Math.max(...last.sets.map(s=>num(s.w)||0));
   const all=last.sets.length>=ex.s&&last.sets.every(s=>num(s.r)>=hi);
-  if(stall&&!all&&top>0)return `<span class="warn">No new best in ${stall.n} sessions (since ${short(stall.since)}). Take about 10% off (try ${Math.round(top*0.9/5)*5} lbs), hit ${hi} reps on every set, then build back up.</span>`;
-  if(all)return `<span class="good">↑ You hit ${hi} reps on every set last time. Add weight (try ${top+jumpFor(ex)} lbs).</span>`;
-  return `Beat last time: keep ${top} lbs and add a rep to any set.`;
+  if(stall&&!all&&top>0)return `<span class="warn">No new best since ${short(stall.since)}: 10% lighter, then build back up.</span>`;
+  if(all)return top>0?`<span class="good">+${jumpFor(ex)} lbs</span>`:`<span class="good">Top of the range: add weight</span>`;
+  return '+1 rep';
 }
 // ---------- lift stats (shared by the workout hints, finish summary, Progress and records) ----------
 const setsDone=e=>(e.sets||[]).filter(s=>s.d&&num(s.r));

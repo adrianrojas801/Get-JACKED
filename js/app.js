@@ -44,7 +44,7 @@ function accountUI(){
    <label class="f" style="margin-top:12px">New password<input id="acpw" type="password" autocomplete="new-password" placeholder="at least 8 characters"></label>
    <div class="row" style="margin-top:8px"><button class="small" data-act="pwchange">Change password</button><span class="muted">${esc(S.pwMsg||'')}</span></div>
    <label class="check" style="margin-top:14px"><input type="checkbox" id="acboard" ${sharing()?'checked':''}> Show me on the board</label>
-   <div class="muted" style="margin-top:4px">Shares weekly totals with the other people on this app: workouts done and planned, protein days, average steps, strength change, and the name and day of your latest session. Never your food, weight or lifts.</div>
+   <div class="muted" style="margin-top:4px">Shares weekly totals: workouts, protein days, steps, strength change and your latest session. Never your food, weight or lifts.</div>
    <button class="small" data-act="signout" style="margin-top:14px">Sign out</button></div>`;
 }
 async function saveName(){const v=($('#acname').value||'').trim().slice(0,40);const {error}=await SB.from('profiles').update({display_name:v}).eq('id',ME.user.id);S.nameMsg=error?'Couldn’t save the name.':'Saved ✓';if(!error&&ME.profile)ME.profile.display_name=v;render()}
@@ -115,7 +115,7 @@ function stepsCard(){
   else if(S.stepLink)h+=`<p class="muted" style="margin-top:0">Automatic steps are on. ${S.stepLink.last_used?'Last received '+new Date(S.stepLink.last_used).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'.':'Nothing received yet.'}</p>
     <div class="row wrap"><button class="small" data-act="stepshelp">${S.stepsHelp?'Hide steps update':'Update steps for Apple Watch'}</button><button class="small" data-act="sleephelp">${S.sleepHelp?'Hide sleep setup':'Add sleep'}</button><button class="small" data-act="stepnew">Make a new link</button><button class="small" data-act="stepoff">Turn off</button></div>
     <div class="muted" style="margin-top:6px">A new link stops the old Shortcut until you paste the new token into it.</div>${S.stepsHelp?`<h3 style="margin:14px 0 4px">Update steps for Apple Watch</h3><p class="muted" style="margin-top:0">If your Shortcut adds up steps with <b>Calculate Statistics</b>, it counts your iPhone and Watch twice. Change the steps part like this:</p>${stepsHelp(false)}`:''}${S.sleepHelp?sleepHelp(false):''}`;
-  else h+=`<p class="muted" style="margin-top:0">Have your iPhone send your Apple Health steps, and your Apple Watch sleep, to the app every day, so you don’t have to type them. It takes about 5 minutes to set up in the Shortcuts app.</p><button class="small primary" data-act="stepnew">Set up automatic steps</button>`;
+  else h+=`<p class="muted" style="margin-top:0">Send your steps and Apple Watch sleep automatically. About 5 minutes in the Shortcuts app.</p><button class="small primary" data-act="stepnew">Set up automatic steps</button>`;
   if(S.stepMsg)h+=`<div class="err">${esc(S.stepMsg)}</div>`;
   return h+`</div>`;
 }
@@ -196,12 +196,12 @@ function remindersCard(){
   if(S.push===undefined){loadPush();return ''}
   const row=(n,label,f,v)=>`<div class="row between" style="margin-top:10px"><label class="check"><input type="checkbox" data-pushn="${n}" ${S.push[n]?'checked':''}> ${label}</label>${f?`<select data-push="${f}" style="width:auto" ${S.push[n]?'':'disabled'} aria-label="${label} time">${Array.from({length:24},(_,h)=>`<option value="${h}" ${h===v?'selected':''}>${hourLabel(h)}</option>`).join('')}</select>`:''}</div>`;
   let h=`<div class="card"><h2>Reminders</h2>`;
-  if(S.push.on)h+=`<p class="muted" style="margin-top:0">On for this phone. Pick which ones you want.</p>
+  if(S.push.on)h+=`<p class="muted" style="margin-top:0">On for this phone.</p>
     ${row('notify_weigh','Weigh-in nudge','morning',S.push.morning)}<div class="muted">Only if you haven’t logged your weight yet.</div>
     ${row('notify_train','Workout nudge','evening',S.push.evening)}<div class="muted">Only on a training day when nothing’s logged.</div>
     ${row('notify_rest','Rest done alert',null)}<div class="muted">When your rest timer ends while the app is closed.</div>
     <div class="row wrap" style="margin-top:12px"><button class="small" data-act="pushtest">${S.pushBusy?'Sending…':'Send a test'}</button><button class="small" data-act="pushoff">Turn off</button></div>`;
-  else h+=`<p class="muted" style="margin-top:0">Get a morning weigh-in nudge, an evening nudge on training days you haven’t logged, and an alert when your rest timer ends. On an iPhone this works from the home-screen app.</p><button class="small primary" data-act="pushon">Turn on reminders</button>`;
+  else h+=`<p class="muted" style="margin-top:0">Morning weigh-in nudge, evening workout nudge, and a rest-done alert. Works from the home-screen app.</p><button class="small primary" data-act="pushon">Turn on reminders</button>`;
   if(S.pushMsg)h+=`<div class="err">${esc(S.pushMsg)}</div>`;
   if(S.pushNote)h+=`<div class="muted" style="margin-top:8px">${esc(S.pushNote)}</div>`;
   return h+`</div>`;
