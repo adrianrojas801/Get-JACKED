@@ -172,9 +172,40 @@ def main():
         r = anon(f"select public.log_sleep('{tok2}', {q(awake_only)})")
         check(r.returncode == 0 and "No sleep found" in r.stdout and val(f"select data ->> 'sleep' {today}") == "7.7",
               "With no asleep samples nothing is changed")
+        # Steps from raw samples: Watch first, iPhone only where the Watch wasn't recording, other apps after that.
+        T = lambda hm: f"{D}T{hm}:00-06:00"
+        W, P, O = "Adrian’s Apple Watch", "Adrian’s iPhone", "Pedometer++"
+        day = "\n".join([
+            f"{T('08:00')}|{T('08:10')}|1000|{W}",
+            f"{T('12:00')}|{T('12:30')}|3000|{W}",
+            f"{T('08:00')}|{T('08:10')}|950|{P}",      # all inside Watch time: 0
+            f"{T('12:15')}|{T('12:45')}|1,500|{P}",    # half inside Watch time: 750
+            f"{T('18:00')}|{T('18:20')}|2000|{P}",     # Watch charging: 2000
+            f"{T('18:05')}|{T('18:15')}|900|{O}",      # inside iPhone time: 0
+            f"{T('20:00')}|{T('20:00')}|40|{O}",       # a zero-length sample nobody else covers: 40
+            f"{T('12:10')}|{T('12:10')}|30|{P}",       # a zero-length sample inside Watch time: 0
+        ])
+        r = anon(f"select public.log_step_samples('{tok2}', {q(day)}, current_date)")
+        check(r.returncode == 0 and "6790 steps" in r.stdout and val(f"select data ->> 'steps' {today}") == "6790"
+              and val(f"select data ->> 'sleep' {today}") == "7.7",
+              "Step samples are merged like the Health app: Watch first, iPhone only where the Watch wasn't recording, nothing counted twice")
+        two = f"{T('09:00')}|{T('09:10')}|1000|Gizmo\n{T('09:00')}|{T('09:10')}|600|Band\n{T('10:00')}|{T('10:10')}|200|Band"
+        r = anon(f"select public.log_step_samples('{tok2}', {q(two)})")
+        check(r.returncode == 0 and val(f"select data ->> 'steps' {today}") == "1200",
+              "With unnamed devices the bigger one goes first, and the date comes from the samples")
+        check(anon(f"select public.log_step_samples('{tok}', {q(two)})").returncode != 0
+              and anon("select public.log_step_samples('" + "0" * 64 + "', " + q(two) + ")").returncode != 0,
+              "Step samples need the current token")
+        check(anon(f"select public.log_step_samples('{tok2}', 'hello|there|5|x')").returncode != 0
+              and anon(f"select public.log_step_samples('{tok2}', {q('2020-01-01T09:00:00-06:00|2020-01-01T09:10:00-06:00|500|Watch')})").returncode != 0,
+              "Unreadable samples and old days are rejected")
+        r = anon(f"select public.log_step_samples('{tok2}', '')")
+        check(r.returncode == 0 and "No steps found" in r.stdout and val(f"select data ->> 'steps' {today}") == "1200",
+              "An empty read (Health locked) keeps the saved steps instead of writing 0")
         psql("delete from public.step_tokens", A)
-        check(anon(f"select public.log_steps('{tok2}', 1)").returncode != 0 and anon(f"select public.log_sleep('{tok2}', {q(night)})").returncode != 0,
-              "Turning automatic steps off kills the link, for sleep too")
+        check(anon(f"select public.log_steps('{tok2}', 1)").returncode != 0 and anon(f"select public.log_sleep('{tok2}', {q(night)})").returncode != 0
+              and anon(f"select public.log_step_samples('{tok2}', {q(two)})").returncode != 0,
+              "Turning automatic steps off kills the link, for sleep and step samples too")
         # Progress photos: a private bucket, one folder per person.
         obj = lambda owner, who: f"insert into storage.objects (bucket_id, name) values ('progress', '{owner}/2026-11-14_front_1.jpg')"
         psql(obj(A, A), A)

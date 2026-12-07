@@ -5,8 +5,8 @@ import pglast
 
 ok = True
 # Functions signed-out callers may run. Keep this list tiny: each one needs its own token check inside
-# and a test in tests/check_db.py. log_steps and log_sleep are called by an iOS Shortcut, which can't sign in.
-ANON_OK = {"public.log_steps", "public.log_sleep"}
+# and a test in tests/check_db.py. log_steps, log_step_samples and log_sleep are called by an iOS Shortcut, which can't sign in.
+ANON_OK = {"public.log_steps", "public.log_sleep", "public.log_step_samples"}
 files = sorted(pathlib.Path("supabase/migrations").glob("*.sql"))
 if not files:
     print("No migrations found"); sys.exit(1)

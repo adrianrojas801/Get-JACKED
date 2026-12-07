@@ -68,7 +68,7 @@ The scripts in `js/` share one global scope and load in this order, so a file ca
 - `board`: weekly totals people chose to share (workouts, protein days, steps, strength change, latest session name). Everyone signed in can read it. Each person writes only their own rows. It never holds food, bodyweight or individual lifts.
 - `intake_requests`: answers a new person sent so the admin can write a custom program.
 - `ai_usage` and `use_ai()`: the daily allowance for photo estimates.
-- `push_subs`: where to send each device's reminders. `step_tokens`, `log_steps()` and `log_sleep()`: the iPhone Shortcut for automatic steps and Apple Watch sleep. These are the only functions `anon` can call, and they check a personal token themselves.
+- `push_subs`: where to send each device's reminders. `step_tokens`, `log_step_samples()`, `log_steps()` and `log_sleep()`: the iPhone Shortcut for automatic steps and Apple Watch sleep. These are the only functions `anon` can call, and they check a personal token themselves.
 - Progress photos live in a private `progress` storage bucket, in a folder named after the person's user id.
 
 ## Changing things
@@ -125,7 +125,7 @@ To give them a custom program:
 ## Features people can turn on
 
 - **The board:** weekly totals shared with the others. Turn it off with **Show me on the board** under your account. Turning it off deletes your rows.
-- **Automatic steps and sleep:** under your account, tap **Set up automatic steps** and build the iPhone Shortcut. It sends your Apple Health steps with a personal token. The same Shortcut can send your Apple Watch sleep (tap **Add sleep** for the extra actions). **Make a new link** replaces the token. **Turn off** deletes it.
+- **Automatic steps and sleep:** under your account, tap **Set up automatic steps** and build the iPhone Shortcut. It sends your Apple Health steps with a personal token. Steps from an iPhone and an Apple Watch are merged so nothing counts twice (an older Shortcut that adds steps up with Calculate Statistics needs the change under **Update steps for Apple Watch**). The same Shortcut can send your Apple Watch sleep (tap **Add sleep** for the extra actions). **Make a new link** replaces the token. **Turn off** deletes it.
 - **Progress photos:** under **Progress → Body**. Only you can open them, not even the admin. Deleting one is permanent.
 - **Offline:** once you've opened the app online, it opens and logs with no signal. The status says **Offline · saved on this phone**, and everything sends when you're back online. Signing out clears the copy on the phone.
 
