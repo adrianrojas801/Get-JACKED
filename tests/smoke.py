@@ -333,7 +333,7 @@ async def main():
         await page.click("button[data-act=checkok]"); await idle(page, 300)
         check("week check-in" not in (await page.inner_text("#app")).lower() and (await settings(page)).get("checkin") == sunday,
               "Got it puts the check-in away until next week")
-        check("same as yesterday" in app and "idea:" in app and "burrito" in (await page.inner_text(".chips")).lower()
+        check("same as yesterday" in app and "try " in app and " g for " in app and "burrito" in (await page.inner_text(".chips")).lower()
               and await page.locator(".chips button").count() == 6 and not await page.is_visible("input[data-day=sleep]"),
               "Today fits the essentials: six most-used foods, yesterday's log, a protein idea, and only the body fields you use")
         await page.click("button[data-act=bodymore]"); await idle(page, 150)
@@ -628,7 +628,7 @@ async def main():
         check(await page.evaluate("JSON.stringify([musFor('Cable woodchop').p, musFor('Hip adduction machine').p, musFor('Upright row').p, musFor('Smith squat').s])")
               == '[["obliques"],["adductors"],["sdelt","traps"],["hams","adductors"]]', "The figure knows obliques, inner thighs and more exercises")
         await page.click("ul.mlist button[data-act=focus][data-k=lats]"); await idle(page, 300)
-        check((await settings(page)).get("focus") == ["lats"] and "lats is a focus but under 10 sets" in (await page.inner_text("#app")).lower(),
+        check((await settings(page)).get("focus") == ["lats"] and "lats under 10 sets. add a few in plan" in (await page.inner_text("#app")).lower(),
               "Marking a focus muscle saves it and flags it when it's under 10 sets")
 
         # The plan adapts: a focus muscle nothing trains gets a suggested lift, applied with one tap and undoable.
@@ -665,7 +665,7 @@ async def main():
               and mine[0]["planned"] == 7 and mine[0]["last_title"] == "Back day" and mine[0]["last_workout"] == ago(0),
               "Nothing else is sent to the board")
         h2h = (await page.inner_text(".h2h")).lower().split()
-        check(h2h == ["3", "sam", "0", "you"] and "season · last 1 week" in app and "sam 1 · you 0" in app,
+        check(h2h == ["3", "sam", "0", "you"] and "season · 1 week" in app and "sam 1 · you 0" in app,
               "Head to head scores this week line by line and keeps a season count of weeks won")
         check("team goal" in app and "sam 3/3 ✓" in app and "pablo 1/7" in app and "6 workouts to go" in app,
               "The board shows the shared weekly goal")

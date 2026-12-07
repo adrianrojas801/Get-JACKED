@@ -193,9 +193,9 @@ function tiredOf(w,id){
 function markTired(w){if(!w||!w.date||!Array.isArray(w.ex))return;const t=tiredOf(w,wid(w.date,w.prog));if(Object.keys(t).length)w.tired=t;else delete w.tired}
 function offCard(w,k){
   const e=k!=null?w.ex[k]:null;
-  return coachOpen('Off day?')+`<p>${e?`Your first 2 sets of ${esc(e.n)} came in under target. `:''}Take it easier for the rest of today?</p>
+  return coachOpen('Off day?')+`<p>${e?`First 2 sets of ${esc(e.n)} came in under target. `:''}Take it easier today?</p>
     <div class="row wrap"><button class="small primary" data-act="offday" data-v="light">Lighter weight</button><button class="small" data-act="offday" data-v="sets">Fewer sets</button><button class="small" data-act="offday" data-v="no">Keep going</button></div>
-    <div class="muted" style="margin-top:6px">Lighter: about 10% off the heavy lifts, same reps. Fewer sets: one less set on each exercise left. Either way, next time aims from your last normal session.</div></div>`;
+    <div class="muted" style="margin-top:6px">Lighter: about 10% off heavy lifts. Fewer sets: one less on each exercise. Next time’s targets don’t drop.</div></div>`;
 }
 // ---------- warm-ups ----------
 // Before the first set of a heavy lift (program rest 2:00+), show warm-up sets worked out from today's first target:
@@ -301,20 +301,20 @@ const GOAL_ADJ={bulk:250,cut:-400,maintain:0};
 // Returns {A,B,ch,ok,text,adj}: adj is the calorie change to suggest (+150, −150 or 0).
 function weightTrend(end){
   const wv=d=>num(d.weight),a=win(end,7,wv),b=win(addDays(end,-7),7,wv),A=avg(a),B=avg(b),g=goalOf();
-  const o={A,B,ch:null,ok:null,adj:0,text:'Weigh in at least 3 mornings a week (after the bathroom, before eating) to see your trend.'};
+  const o={A,B,ch:null,ok:null,adj:0,text:'Weigh in 3+ mornings a week (after the bathroom, before eating) to see a trend.'};
   if(a.length<3||b.length<3)return o;
   const ch=o.ch=A-B,say=(ok,text,adj=0)=>Object.assign(o,{ok,text,adj});
   if(g==='cut'){const loss=-ch,lo=A*0.005,hi=A*0.01;
-    if(loss<lo*0.6)return say(false,`${ch>0?'Gaining':'Losing'} ${r1(Math.abs(ch))} lbs/wk. The target is ${r1(lo)}–${r1(hi)} lbs/wk. Eat about 150 cal less a day.`,-150);
-    if(loss>hi*1.25)return say(false,`Losing ${r1(loss)} lbs/wk. That’s too fast, so you’ll lose more muscle. Eat about 150 cal more a day.`,150);
-    return say(true,`Losing ${r1(loss)} lbs/wk. You’re on track.`)}
+    if(loss<lo*0.6)return say(false,`${ch>0?'Gaining':'Losing'} ${r1(Math.abs(ch))} lbs/wk (aim ${r1(lo)}–${r1(hi)}). Eat about 150 cal less.`,-150);
+    if(loss>hi*1.25)return say(false,`Losing ${r1(loss)} lbs/wk: too fast, risks muscle. Eat about 150 cal more.`,150);
+    return say(true,`Losing ${r1(loss)} lbs/wk. On track.`)}
   if(g==='maintain'){
-    if(ch>0.3)return say(false,`Up ${r1(ch)} lbs this week. Eat about 150 cal less a day if it keeps climbing.`,-150);
-    if(ch<-0.3)return say(false,`Down ${r1(-ch)} lbs this week. Eat about 150 cal more a day if it keeps dropping.`,150);
-    return say(true,`Weight is steady (${ch>=0?'+':''}${r1(ch)} lbs). You’re on track.`)}
-  if(ch<0.15)return say(false,`Gaining ${r1(ch)} lbs/wk. That’s below the 0.25–0.5 target. Add about 150 cal a day.`,150);
-  if(ch>0.6)return say(false,`Gaining ${r1(ch)} lbs/wk. That’s too fast, so more of it will be fat. Cut about 150 cal a day.`,-150);
-  return say(true,`Gaining ${r1(ch)} lbs/wk. You’re on track.`);
+    if(ch>0.3)return say(false,`Up ${r1(ch)} lbs. Eat about 150 cal less if it keeps climbing.`,-150);
+    if(ch<-0.3)return say(false,`Down ${r1(-ch)} lbs. Eat about 150 cal more if it keeps dropping.`,150);
+    return say(true,`Steady (${ch>=0?'+':''}${r1(ch)} lbs). On track.`)}
+  if(ch<0.15)return say(false,`Gaining ${r1(ch)} lbs/wk (aim 0.25–0.5). Add about 150 cal.`,150);
+  if(ch>0.6)return say(false,`Gaining ${r1(ch)} lbs/wk: too fast, more of it is fat. Cut about 150 cal.`,-150);
+  return say(true,`Gaining ${r1(ch)} lbs/wk. On track.`);
 }
 const trendText=tr=>tr.ok==null?tr.text:`<span class="${tr.ok?'good':'warn'}">${tr.text}</span>`;
 // One calorie change a week is enough: after you take it, the button turns into a note until next Sunday.

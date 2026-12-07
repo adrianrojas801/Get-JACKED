@@ -94,7 +94,7 @@ function viewRequests(){
   const label={new:'New',sent:'Sent, waiting for them to switch',applied:'Using it ✓'};
   let h=`<div class="card"><div class="row between"><h2 style="margin:0">Intake requests</h2><button class="small" data-act="reqload">Refresh</button></div>`;
   if(S.reqErr)h+=`<div class="warn" style="margin-top:8px">${esc(S.reqErr)}</div>`;
-  else if(!S.reqs.length)h+=`<div class="muted" style="margin-top:8px">No requests yet. When someone finishes setup, their answers show up here.</div>`;
+  else if(!S.reqs.length)h+=`<div class="muted" style="margin-top:8px">No requests yet.</div>`;
   else h+=`<div class="muted" style="margin-top:6px">Tap <b>Copy for Claude</b>, paste it into Claude, then paste Claude’s program back with <b>Send program</b>.</div><ul class="list" style="margin-top:6px">`+S.reqs.map(r=>{
     const nm=S.reqNames[r.user_id]||(r.answers&&r.answers.name)||'Someone',open=S.reqOpen===r.id,msg=S.reqMsg&&S.reqMsg.id===r.id?S.reqMsg.t:'';
     return `<li style="flex-wrap:wrap"><div class="grow"><b>${esc(nm)}</b><div class="muted">${esc(new Date(r.created_at).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}))} · ${esc(label[r.status]||r.status)}</div></div>
@@ -119,7 +119,7 @@ async function checkPlan(){
 function newPlanCard(){
   const np=S.newPlan;if(!np||(S.planLater&&S.tab==='today'))return '';
   const P=np.plan.program,days=P.order.map(k=>P.days[k].t);
-  return coachOpen('Your new program is ready')+`<p>${days.length} days: ${esc(days.join(', '))}.</p><p class="muted">Switching replaces your current program${np.plan.cal||np.plan.pro?' and targets':''}. Your logged workouts, food and weigh-ins stay.</p><div class="row wrap"><button class="primary" data-act="planuse">Use it</button>${S.tab==='today'?'<button data-act="planlater">Not now</button>':''}</div></div>`;
+  return coachOpen('Your new program is ready')+`<p>${days.length} days: ${esc(days.join(', '))}.</p><p class="muted">Replaces your program${np.plan.cal||np.plan.pro?' and targets':''}. Everything you logged stays.</p><div class="row wrap"><button class="primary" data-act="planuse">Use it</button>${S.tab==='today'?'<button data-act="planlater">Not now</button>':''}</div></div>`;
 }
 async function applyPlan(){
   const np=S.newPlan;if(!np)return;
@@ -136,7 +136,7 @@ function viewAccount(){
   h+=viewRequests();
   h+=pendingCard();
   h+=accountUI()+remindersCard()+stepsCard();
-  h+=`<div class="card"><h2>Backup</h2><p class="muted">Your data saves to your account automatically. This copies all of it as text, if you ever want a backup.</p><button class="small" data-act="copy">${S.copied?'Copied ✓':'Copy all data'}</button>${S.copyText?`<textarea readonly style="margin-top:8px;height:120px">${esc(S.copyText)}</textarea>`:''}</div>`;
+  h+=`<div class="card"><h2>Backup</h2><p class="muted">Your data saves automatically. This copies all of it as text.</p><button class="small" data-act="copy">${S.copied?'Copied ✓':'Copy all data'}</button>${S.copyText?`<textarea readonly style="margin-top:8px;height:120px">${esc(S.copyText)}</textarea>`:''}</div>`;
   return h;
 }
 function viewPlan(){
@@ -147,7 +147,7 @@ function viewPlan(){
     <label class="f">Protein (g) / day<input type="number" inputmode="numeric" data-set="pro" value="${t.pro}"></label>
     <label class="f">Goal weight (lbs)<input type="number" inputmode="decimal" data-set="goal" value="${t.goal}"></label>
     <label class="f" style="grid-column:1/3">Goal<select id="goalsel">${Object.entries(GOALS).map(([v,l])=>`<option value="${v}" ${goalOf()===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label></div>
-    <div class="muted" style="margin-top:6px">${esc(phaseLine())}. Changing the goal changes the weekly advice, not your targets, so update those too.</div>
+    <div class="muted" style="margin-top:6px">${esc(phaseLine())}. The goal sets the weekly advice; update your targets to match.</div>
     
     <ul class="plain muted" style="margin-top:8px">${goalNotes()}</ul></div>`;
   h+=newPlanCard()+viewProgramEditor();

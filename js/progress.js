@@ -23,15 +23,15 @@ const goalReached=()=>{const g=goalOf(),A=weightTrend(today()).A,goal=T().goal;r
 function nextPhases(){
   const t=T(),A=Math.round(weightTrend(today()).A),g=goalOf(),maint=t.cal-GOAL_ADJ[g],r50=v=>Math.round(v/50)*50,pro=m=>Math.min(220,Math.round(A*m/5)*5);
   if(g==='bulk')return [
-    {goal:'cut',label:'Start a mini-cut',why:'6–8 weeks to lean out, then bulk again.',cal:Math.max(1600,r50(maint+GOAL_ADJ.cut)),pro:pro(1),gw:Math.round(A*0.95)},
-    {goal:'bulk',label:'Keep bulking',why:'Stay on the same calories and aim higher.',cal:t.cal,pro:t.pro,gw:t.goal+5}];
+    {goal:'cut',label:'Start a mini-cut',why:'6–8 weeks, then bulk again.',cal:Math.max(1600,r50(maint+GOAL_ADJ.cut)),pro:pro(1),gw:Math.round(A*0.95)},
+    {goal:'bulk',label:'Keep bulking',why:'Same calories, higher goal.',cal:t.cal,pro:t.pro,gw:t.goal+5}];
   return [
-    {goal:'maintain',label:'Hold this weight',why:'Eat at maintenance and keep getting stronger.',cal:r50(maint),pro:pro(0.9),gw:A},
-    {goal:'bulk',label:'Start a lean bulk',why:'Add muscle at 0.25–0.5 lb a week.',cal:r50(maint+GOAL_ADJ.bulk),pro:pro(0.9),gw:A+8}];
+    {goal:'maintain',label:'Hold this weight',why:'Maintenance calories.',cal:r50(maint),pro:pro(0.9),gw:A},
+    {goal:'bulk',label:'Start a lean bulk',why:'+0.25–0.5 lb a week.',cal:r50(maint+GOAL_ADJ.bulk),pro:pro(0.9),gw:A+8}];
 }
 function phaseCard(){
   if(!goalReached())return '';
-  return coachOpen(`You reached ${T().goal} lbs`)+`<p class="muted" style="margin-top:0">Pick what’s next. This changes your calorie, protein and goal-weight targets. Your program stays the same.</p>
+  return coachOpen(`You reached ${T().goal} lbs`)+`<p class="muted" style="margin-top:0">Pick what’s next. Your targets change, your program doesn’t.</p>
     ${nextPhases().map((p,i)=>`<div class="row between" style="margin-top:10px"><div class="grow"><b>${p.label}</b><div class="muted">${p.why} ${fmt(p.cal)} cal · ${p.pro} g protein · goal ${p.gw} lbs</div></div><button class="small ${i?'':'primary'}" data-act="phase" data-i="${i}">Choose</button></div>`).join('')}</div>`;
 }
 const phaseLine=()=>{const ps=cfg().phaseStart,wk=ps?Math.floor(daysBetween(ps,today())/7)+1:null;return GOALS[goalOf()]+(wk>0?` · week ${wk}`:'')};
@@ -54,22 +54,22 @@ function checkinCard(canDismiss){
   const line=(ok,txt)=>`<li><span class="${ok?'good':'warn'}">${ok?'✓':'!'}</span> ${txt}</li>`,todo=[];
   let h=coachOpen('Week check-in','id="checkin"')+`<div class="muted">${short(ws)} – ${short(end)}</div><ul class="plain ticks">`;
   h+=line(plan&&w.workouts>=plan,`${w.workouts} of ${plan||'–'} workouts`);
-  if(plan&&w.workouts<plan)todo.push(`Get all ${plan} workouts in. If a day keeps getting missed, move it under Plan.`);
+  if(plan&&w.workouts<plan)todo.push(`Get all ${plan} workouts in. Keep missing a day? Move it in Plan.`);
   if(w.cal){h+=line(w.proteinDays>=5,`Protein hit ${w.proteinDays} of 7 days · averaged ${fmt(w.cal)} cal`);
-    if(w.proteinDays<5)todo.push(`Hit ${t.pro} g protein at least 5 days. Get some at every meal and add a shake when you’re behind.`)}
-  else{h+=line(false,'No food logged');todo.push('Log your food most days, so the calorie advice is based on what you eat.')}
+    if(w.proteinDays<5)todo.push(`Hit ${t.pro} g protein 5+ days. Protein every meal, a shake when behind.`)}
+  else{h+=line(false,'No food logged');todo.push('Log food most days so the calorie advice fits.')}
   if(tr.ch!=null)h+=line(tr.ok,tr.text);
-  else todo.push('Weigh in at least 3 mornings, so the app can tell if your calories are right.');
+  else todo.push('Weigh in 3+ mornings.');
   if(lm.up.length)h+=line(true,`New bests: ${lm.up.map(esc).join(', ')}`);
-  if(lm.stuck.length){h+=line(false,`Stalled: ${lm.stuck.map(esc).join(', ')}`);todo.push('Stalled lifts have lighter targets next time. Hit the top of the rep range, then build back up.')}
+  if(lm.stuck.length){h+=line(false,`Stalled: ${lm.stuck.map(esc).join(', ')}`);todo.push('Stalled lifts get a lighter target next time. Build back up from there.')}
   {const ms=muscleWork(end).sets,lowF=focusList().filter(k=>(ms[k]||0)<SETS_LO);
-   if(focusList().length&&w.workouts){h+=line(!lowF.length,lowF.length?`Focus muscles under ${SETS_LO} sets: ${lowF.map(k=>`${MUS_NAME[k]} (${r1(ms[k]||0)})`).join(', ')}`:`Every focus muscle got ${SETS_LO}+ sets`);
-     if(lowF.length)todo.push(`Add a few sets for ${lowF.slice(0,2).map(k=>MUS_NAME[k].toLowerCase()).join(' and ')} under Plan, or make sure you don’t skip the day that trains ${lowF.length>1?'them':'it'}.`)}}
+   if(focusList().length&&w.workouts){h+=line(!lowF.length,lowF.length?`Focus muscles under ${SETS_LO} sets: ${lowF.map(k=>`${MUS_NAME[k]} (${r1(ms[k]||0)})`).join(', ')}`:`Focus muscles: ${SETS_LO}+ sets each`);
+     if(lowF.length)todo.push(`Add a few sets for ${lowF.slice(0,2).map(k=>MUS_NAME[k].toLowerCase()).join(' and ')} in Plan.`)}}
   if(w.steps)h+=line(w.steps>=STEP_GOAL,`${fmt(w.steps)} steps a day`);
   h+=`</ul>`;
   if(tr.adj||todo.length)h+=`<h3>This week</h3>${tr.adj?`<div style="margin-bottom:8px">${calButton(tr.adj)}</div>`:''}<ul class="plain">${todo.slice(0,3).map(x=>`<li>${x}</li>`).join('')}</ul>`;
-  else h+=`<p class="good" style="margin:8px 0 0">Everything’s on track. Keep doing what you’re doing.</p>`;
-  if(suggestions().length)h+=`<p style="margin:8px 0 0">Your plan has ${suggestions().length} suggested change${suggestions().length>1?'s':''}. <button class="link" data-act="gosug">Review under Plan</button></p>`;
+  else h+=`<p class="good" style="margin:8px 0 0">All on track.</p>`;
+  if(suggestions().length)h+=`<p style="margin:8px 0 0">${suggestions().length} suggested change${suggestions().length>1?'s':''}. <button class="link" data-act="gosug">Review in Plan</button></p>`;
   return h+`<div class="row" style="margin-top:10px"><button class="small ${canDismiss?'primary':''}" data-act="${canDismiss?'checkok':'checkhide'}">${canDismiss?'Got it':'Close'}</button></div></div>`;
 }
 
@@ -97,7 +97,7 @@ function viewProgress(){
     <div class="kpi"><b>${sl?r1(sl)+' h':'–'}</b><span>avg sleep (aim 7.5–8)</span></div>
     <div class="kpi"><b>${st?fmt(st):'–'}</b><span>avg steps</span></div>
     <div class="kpi"><b>${cd||0} min</b><span>cardio</span></div></div>
-    <div class="muted" style="margin-top:6px">Food averages only count days you logged, and leave out today.</div></div>`;
+    <div class="muted" style="margin-top:6px">Food: logged days only, not today.</div></div>`;
   if(!fd.length&&!wk)h=h.slice(0,l7);   // nothing logged in the last week: leave the card out
   h+=measCard()+photosCard();
   const wl=h.length;
@@ -115,16 +115,16 @@ function viewProgress(){
   const body=h;h=liftsWeekCard(td)+musclesCard(td);
   const names=liftNames();
   h+=`<div class="card"><h2>Lifts</h2>`;
-  if(!names.length)h+=`<p class="muted">Finish some sets on the Workout tab and your lift history shows up here.</p>`;
+  if(!names.length)h+=`<p class="muted">Your lifts show up here once you log sets.</p>`;
   else{if(!S.lift||!names.includes(S.lift))S.lift=names.includes('Smith bench press')?'Smith bench press':names[0];
     const sess=liftHistory(S.lift),bw=sess.length&&sess[0].bw,st=stallOf(sess);
     h+=`<select id="liftsel">${names.map(n=>`<option ${n===S.lift?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
     if(isLegacy()&&LIFT_GOALS[S.lift])h+=`<div class="muted" style="margin-top:6px">${LIFT_GOALS[S.lift]}</div>`;
-    if(st)h+=`<p class="warn" style="margin:8px 0 0">No new best in ${st.n} sessions (since ${short(st.since)}). Take about 10% off and build back up, or swap it for a similar move.</p>`;
+    if(st)h+=`<p class="warn" style="margin:8px 0 0">No new best since ${short(st.since)}. Go 10% lighter and build back up, or swap it.</p>`;
     h+=chart([{pts:sess.map((x,i)=>[i,x.v]),color:'var(--accent)'}],{xl:sess.length>1?[short(sess[0].date),short(sess[sess.length-1].date)]:null});
-    h+=`<div class="muted">${bw?'The line is your most reps in a set each session.':'The line is your estimated 1-rep max from your best set each session.'}</div><table class="simple" style="margin-top:6px"><tr><th>Date</th><th>Best set</th><th>${bw?'Reps':'Est. 1RM'}</th></tr>${sess.slice(-8).reverse().map(x=>`<tr><td>${short(x.date)}</td><td>${x.top}</td><td>${Math.round(x.v)}</td></tr>`).join('')}</table>`}
+    h+=`<div class="muted">${bw?'Most reps in a set, each session.':'Estimated 1-rep max, best set each session.'}</div><table class="simple" style="margin-top:6px"><tr><th>Date</th><th>Best set</th><th>${bw?'Reps':'Est. 1RM'}</th></tr>${sess.slice(-8).reverse().map(x=>`<tr><td>${short(x.date)}</td><td>${x.top}</td><td>${Math.round(x.v)}</td></tr>`).join('')}</table>`}
   h+=`</div>`;
-  const sections={body:()=>body,lifts:()=>names.length?h+recordsCard(names):`<div class="card"><p class="muted" style="margin:0">Log a workout and your lifts, records and sets per muscle show up here.</p></div>`,friends:()=>h2hCard()+boardCard()},sec=sections[S.psec]?S.psec:(names.length?'lifts':'body');
+  const sections={body:()=>body,lifts:()=>names.length?h+recordsCard(names):`<div class="card"><p class="muted" style="margin:0">Log a workout to see your lifts here.</p></div>`,friends:()=>h2hCard()+boardCard()},sec=sections[S.psec]?S.psec:(names.length?'lifts':'body');
   return `<div class="seg" role="tablist">${[['body','Body'],['lifts','Lifts'],['friends','Friends']].map(([v,l])=>`<button role="tab" aria-selected="${v===sec}" class="${v===sec?'on':''}" data-act="psec" data-v="${v}">${l}</button>`).join('')}</div>`+sections[sec]();
 }
 // Which lifts set a new best in the last 7 days, and which have stalled.
@@ -259,7 +259,7 @@ function photosCard(){
   const pose=POSES.some(p=>p[0]===S.pose)?S.pose:'front',mine=(S.photos||[]).filter(p=>p.pose===pose&&p.url),first=mine[0],last=mine[mine.length-1];
   const shot=(p,label)=>`<figure><img src="${esc(p.url)}" alt="${label} ${pose} photo, ${short(p.date)}" loading="lazy"><figcaption>${label} · ${short(p.date)}</figcaption></figure>`;
   const add=label=>`<label class="btn" for="photofile">${label}</label><input type="file" id="photofile" accept="image/*" hidden>`,note=S.photoMsg?`<div class="${S.photoMsg.endsWith('…')?'muted':'err'}" style="margin-top:6px">${esc(S.photoMsg)}</div>`:'';
-  if(S.photos&&!S.photos.length&&!S.photoErr)return `<div class="card"><div class="row between"><div><b>Progress photos</b><div class="muted">Private. Only you can see them.</div></div>${add('Add photo')}</div>${note}</div>`;
+  if(S.photos&&!S.photos.length&&!S.photoErr)return `<div class="card"><div class="row between"><div><b>Progress photos</b><div class="muted">Only you can see them.</div></div>${add('Add photo')}</div>${note}</div>`;
   let h=`<div class="card">${titled('photos','Photos','Only you can see these. Use the same spot and the same light, stand relaxed, and take them every 2 weeks.')}
     <div class="seg" style="margin-top:10px">${POSES.map(([v,l])=>`<button class="${v===pose?'on':''}" data-act="pose" data-v="${v}">${l}</button>`).join('')}</div>`;
   if(S.photos==null)h+=`<div class="muted">Loading…</div>`;
@@ -314,7 +314,7 @@ function musclesCard(td){
   keys.sort((a,b)=>focus.includes(b)-focus.includes(a)||(sets[b]||0)-(sets[a]||0));
   const lv={};for(const k of keys){const v=sets[k]||0;lv[k]=v>=SETS_LO?3:v>=SETS_LO/2?2:v>0?1:0}
   const row=k=>{const v=r1(sets[k]||0),f=focus.includes(k),g=f?strengthGain(td,mainLiftOf(k)):null;
-    return `<li><button class="link star ${f?'on':''}" data-act="focus" data-k="${k}" aria-pressed="${f}" aria-label="${f?'Remove':'Make'} ${MUS_NAME[k]} a focus">${f?'★':'☆'}</button><span class="grow">${MUS_NAME[k]}${g!=null?` <span class="muted">· lifts ${g>=0?'+':''}${g}%</span>`:''}</span><span class="${setsNote(v,f)[0]}">${v} sets${setsNote(v,f)[1]}</span></li>`};
+    return `<li><button class="link star ${f?'on':''}" data-act="focus" data-k="${k}" aria-pressed="${f}" aria-label="${f?'Remove':'Make'} ${MUS_NAME[k]} a focus">${f?'★':'☆'}</button><span class="grow">${MUS_NAME[k]}${g!=null?` <span class="muted">· lifts ${g>=0?'+':''}${g}%</span>`:''}</span><span class="${setsNote(v,f)[0]}">${v} ${v===1?'set':'sets'}${setsNote(v,f)[1]}</span></li>`};
   const low=focus.filter(k=>(sets[k]||0)<SETS_LO).map(k=>MUS_NAME[k]);
   // Tap a muscle on the figure to see what trained it this week and what in your plan is meant to.
   const sel=MUS_NAME[S.mus]?S.mus:null;let detail='';
@@ -324,7 +324,7 @@ function musclesCard(td){
       <div class="muted">${plan.length?'In your plan: '+plan.map(esc).join(', '):'Nothing in your plan targets it directly.'}</div></div>`}
   return `<div class="card">${titled('sets','Sets per muscle',`Hard sets in the last 7 days. Aim for about ${SETS_LO}–${SETS_HI} a week for your focus muscles (★). They start from the goals you gave at setup, and you can tap a star to change them. Other muscles keep growing on less. Brighter means more sets. Tap a muscle to see what trained it.`)}
     <div style="text-align:center;margin:10px 0 4px">${bodySVG(lv,'mfig-xl',{tap:true,sel})}</div>${sel?detail:''}<ul class="mlist">${keys.map(row).join('')}</ul>
-    ${low.length?`<p class="warn" style="margin:8px 0 0">${low.join(' and ')} ${low.length>1?'are':'is'} a focus but under ${SETS_LO} sets. Add a few sets under Plan.</p>`:''}</div>`;
+    ${low.length?`<p class="warn" style="margin:8px 0 0">${low.join(' and ')} under ${SETS_LO} sets. Add a few in Plan.</p>`:''}</div>`;
 }
 // Best set ever for each lift, newest record first.
 function recordsCard(names){
@@ -337,10 +337,10 @@ function recordsCard(names){
 
 function goalNotes(){
   const g=goalOf();
-  if(isLegacy()&&g==='bulk')return '<li>Gain 0.25–0.5 lbs a week, going by your 7-day average.</li><li>Bulk to about 173 lbs, then do a 6–8 week mini-cut at about 400–500 cal under maintenance.</li><li>Long-term target is about 175 lbs at your current leanness.</li>';
-  if(g==='cut')return '<li>Lose about 0.5–1% of your body weight a week, going by your 7-day average.</li><li>Keep protein high and keep lifting heavy. That’s what holds on to muscle while you lose fat.</li><li>When you reach your goal weight, add calories back slowly (about 150 a week) to find maintenance.</li>';
-  if(g==='maintain')return '<li>Keep your 7-day average within about a pound of where you started.</li><li>Hit your protein and keep beating your lifts. You can still build muscle at maintenance, just slower.</li>';
-  return '<li>Gain 0.25–0.5 lbs a week, going by your 7-day average.</li><li>If your waist grows faster than about 1 inch per 8 lbs gained, pull calories back a bit.</li>';
+  if(isLegacy()&&g==='bulk')return '<li>Gain 0.25–0.5 lb a week (7-day average).</li><li>Bulk to about 173 lbs, then do a 6–8 week mini-cut at about 400–500 cal under maintenance.</li><li>Long-term target is about 175 lbs at your current leanness.</li>';
+  if(g==='cut')return '<li>Lose 0.5–1% of body weight a week (7-day average).</li><li>Keep protein high and lift heavy to hold on to muscle.</li><li>At your goal, add back about 150 cal a week to find maintenance.</li>';
+  if(g==='maintain')return '<li>Keep your 7-day average within a pound of the start.</li><li>Hit protein and keep beating your lifts: muscle still grows, just slower.</li>';
+  return '<li>Gain 0.25–0.5 lb a week (7-day average).</li><li>Waist up more than 1 inch per 8 lbs? Ease calories back.</li>';
 }
 function genericFood(){
   const g=goalOf();
@@ -402,7 +402,7 @@ function submitIntake(){
 function viewProgramEditor(){
   const P=PROG(),keys=P.order.filter(k=>P.days[k]),opts=[...keys.map(k=>[k,P.days[k].t]),['rest','Rest']];
   let h=`<div class="card cq"><h2>Weekly split</h2><table class="simple">${DAYNAMES.map((dn,i)=>{const cur=P.days[P.sched[i]]?P.sched[i]:'rest';return `<tr class="${i===parseKey(today()).getDay()?'tdy':''}"><td>${dn}</td><td><select data-sched="${i}" aria-label="${dn}">${opts.map(([v,l])=>`<option value="${esc(v)}" ${cur===v?'selected':''}>${esc(l)}</option>`).join('')}</select></td></tr>`}).join('')}</table></div>`;
-  h+=`<div class="card"><h2>Your program</h2><div class="muted">Tap a day to edit it. Changes apply to new workouts. Workouts you already logged stay the same.</div>`;
+  h+=`<div class="card"><h2>Your program</h2><div class="muted">Tap a day to edit. Logged workouts don’t change.</div>`;
   for(const k of keys){const d=P.days[k];
     h+=`<details class="pday" ${S.openDay===k?'open':''}><summary><b>${esc(d.t)}</b><span class="muted">${d.ex.length} exercise${d.ex.length===1?'':'s'}</span></summary>
       <label class="f" style="margin-top:8px">Day name<input data-pd="${esc(k)}" data-pf="t" value="${esc(d.t)}"></label>
