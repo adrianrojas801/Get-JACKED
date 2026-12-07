@@ -158,6 +158,7 @@ app.addEventListener('click',e=>{
   else if(act==='stepoff')stopStepLink();
   else if(act==='stepdone'){S.stepTok=null;render()}
   else if(act==='sleephelp'){S.sleepHelp=!S.sleepHelp;render()}
+  else if(act==='stepshelp'){S.stepsHelp=!S.stepsHelp;render()}
   else if(act==='cp'){Promise.resolve().then(()=>navigator.clipboard.writeText(ds.cp)).then(()=>toast('Copied'),()=>toast('Press and hold the text to copy it'))}
   else if(act==='boardwk'){S.boardWeek=ds.v;render()}
   else if(act==='psec'){S.psec=ds.v;S.showCheckin=false;render();glideTop()}
