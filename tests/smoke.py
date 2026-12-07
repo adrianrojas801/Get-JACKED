@@ -470,6 +470,20 @@ async def main():
         check(wu == ['[{"w":90,"r":8},{"w":140,"r":3}]', '[{"w":100,"r":5}]', 'null', '[{"w":25,"r":8},{"w":35,"r":5}]',
                      '25 + 5 + 2.5 each side', True, True, 'Bench on notch 4. Log total: plates on both sides + 25 lb bar.', True],
               "Warm-ups: a ladder from today's target on the first heavy lift, one set on the next for the same muscle, none on light lifts")
+        # Each warm-up set has Done, which starts a short rest: 60 s between warm-ups, 90 s before the first work set.
+        await page.evaluate("""(()=>{const st=()=>[{w:'',r:'',d:false}];const w={date:today(),prog:'zz',ex:[{n:'Smith squat',rest:180,sets:st()}]};
+          window.__ww=w;const d=document.createElement('div');d.id='wtest';d.innerHTML=warmLine(w,0,[{w:175,r:6}]);document.querySelector('#app').prepend(d)})()""")
+        btns = await page.eval_on_selector_all("#wtest button[data-act=warmgo]", "b => b.map(x => x.dataset.v)")
+        await page.click("#wtest button[data-act=warmgo]"); await idle(page, 150)
+        t1 = await page.inner_text("#tleft")
+        await page.evaluate("""(()=>{const d=document.createElement('div');d.id='wtest';d.innerHTML=warmLine(window.__ww,0,[{w:175,r:6}]);document.querySelector('#app').prepend(d)})()""")
+        left = await page.eval_on_selector_all("#wtest button[data-act=warmgo]", "b => b.length")
+        ticks = await page.locator("#wtest .warmok").count()
+        await page.click("#wtest button[data-act=warmgo]"); await idle(page, 150)
+        t2 = await page.inner_text("#tleft")
+        check(btns == ["60", "90"] and t1 in ("1:00", "0:59") and left == 1 and ticks == 1 and t2 in ("1:30", "1:29"),
+              "Warm-up Done ticks the set off and starts 60 s between warm-ups, 90 s before the first work set")
+        await page.evaluate("stopTimer(); S.warmDone = {}; render()"); await idle(page, 100)
         # Off days: two sets under target on the first lift asks whether to take it easier; the choice only changes today.
         await page.evaluate("""(()=>{const w=curWorkout();window.__keepEx=clone(w.ex);window.__keepOpen=S.exOpen;const D=k=>addDays(today(),-k);
           const sq=sets=>({n:'Smith squat',s:3,r:'6-10',rest:180,sets});
