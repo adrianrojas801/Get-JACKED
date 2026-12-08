@@ -32,8 +32,35 @@ Rules:
 - For a nutrition label, use the per-serving numbers; assume 1 serving unless the note says otherwise.
 - For home food, estimate typical portions from what's visible. Count tortillas individually.
 - c is calories for ONE unit, p is protein grams for ONE unit, q is how many units.
-- Your final message must be only JSON, with no other text before or after it, in this shape: {"items":[{"n":"short name","c":60,"p":1.5,"q":6}],"note":"one short sentence of at most 25 words, only if something was assumed"}
-- If there is no food or nutrition info, reply {"items":[],"note":"short reason"}.`;
+- Give your answer by calling record_estimate once: items (each with n = short name, c = calories per unit, p = protein grams per unit, q = how many units), and note = one short sentence of at most 25 words, only if something was assumed.
+- If there is no food or nutrition info, call record_estimate with no items and a short reason as the note.`;
+
+// The answer comes back as this tool's input, which the API always returns as valid JSON. Free-text JSON could come back
+// with a stray bracket (seen with "everything" orders), which failed the whole estimate.
+const RECORD = {
+  name: "record_estimate",
+  description: "Record the final calorie and protein estimate.",
+  input_schema: {
+    type: "object",
+    properties: {
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            n: { type: "string", description: "short name" },
+            c: { type: "number", description: "calories per unit" },
+            p: { type: "number", description: "protein grams per unit" },
+            q: { type: "number", description: "number of units" },
+          },
+          required: ["n", "c", "p", "q"],
+        },
+      },
+      note: { type: "string", description: "one short sentence, only if something was assumed" },
+    },
+    required: ["items"],
+  },
+};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -67,7 +94,9 @@ Deno.serve(async (req) => {
     text: `${RULES}\n\nAbout the person: ${who || "(not given)"}\n${image ? "The image shows their food, a receipt, an order screen, or a nutrition label." : "There is no image; use only the note."}\nTheir note: "${note.replace(/"/g, "'") || "(none)"}"`,
   });
 
-  const call = (messages: unknown[], search: boolean) =>
+  // force: make the model answer with record_estimate right away (used when it answered in plain text instead). Web search
+  // stays listed so earlier search results in the conversation are still valid.
+  const call = (messages: unknown[], search: boolean, force = false) =>
     fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -75,7 +104,8 @@ Deno.serve(async (req) => {
         model: MODEL,
         max_tokens: 2500,
         messages,
-        ...(search ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES }] } : {}),
+        tools: [...(search ? [{ type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES }] : []), RECORD],
+        ...(force ? { tool_choice: { type: "tool", name: RECORD.name } } : {}),
       }),
     });
 
@@ -103,19 +133,30 @@ Deno.serve(async (req) => {
     }
     out = await res.json();
   }
-  const text: string = (out?.content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("");
-  const cleaned = text.replace(/```(?:json)?/gi, "");
-  // With search on, the answer can follow some working text, so start at the last {"items" if there is one.
-  const starts = [...cleaned.matchAll(/\{\s*"items"/g)];
-  const a = starts.length ? starts[starts.length - 1].index! : cleaned.indexOf("{");
-  const z = cleaned.lastIndexOf("}");
-  try {
-    if (a < 0 || z < a) throw new Error("no json");
-    const parsed = JSON.parse(cleaned.slice(a, z + 1));
-    return json({ items: Array.isArray(parsed.items) ? parsed.items : [], note: String(parsed.note ?? "") });
-  } catch {
+  type Block = { type: string; name?: string; input?: { items?: unknown; note?: unknown }; text?: string };
+  const recorded = (o: { content?: Block[] }) => (o?.content ?? []).find((b) => b.type === "tool_use" && b.name === RECORD.name)?.input;
+  let est = recorded(out);
+  if (!est) {
+    // It answered in text instead of calling the tool: hand that back and make it record the answer. Forced tool input
+    // is always valid JSON, so a stray bracket in the text no longer fails the estimate.
+    messages.push({ role: "assistant", content: out.content });
+    messages.push({ role: "user", content: "Record that estimate with record_estimate." });
+    res = await call(messages, search, true);
+    if (!res.ok) {
+      console.error("anthropic", res.status, (await res.text()).slice(0, 300));
+      return json({ error: res.status === 429 ? "rate_limited" : "upstream" }, 502);
+    }
+    out = await res.json();
+    est = recorded(out);
+  }
+  if (!est) {
     // Log what came back so a failed estimate can be diagnosed from the function logs.
-    console.error("invalid_json", out?.stop_reason, cleaned.slice(0, 600));
+    const text = (out?.content ?? []).filter((b: Block) => b.type === "text").map((b: Block) => b.text).join("");
+    console.error("no_estimate", out?.stop_reason, text.slice(0, 600));
     return json({ error: "invalid_json" }, 502);
   }
+  const items = (Array.isArray(est.items) ? est.items : [])
+    .map((x: { n?: unknown; c?: unknown; p?: unknown; q?: unknown }) => ({ n: String(x?.n ?? "").slice(0, 80), c: Number(x?.c) || 0, p: Number(x?.p) || 0, q: Number(x?.q) || 1 }))
+    .filter((x: { n: string }) => x.n);
+  return json({ items, note: String(est.note ?? "") });
 });
