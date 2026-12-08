@@ -560,6 +560,10 @@ async def main():
         await page.fill("input[data-w='0'][data-s='0'][data-f=w]", "125"); await page.fill("input[data-w='0'][data-s='0'][data-f=r]", "10")
         await page.click("button[data-act=setdone]"); await idle(page, 300)
         check("New best: Lat pulldown 125×10" in await page.inner_text("#toast"), "Beating your best shows a toast")
+        box = await page.evaluate("(()=>{const r=document.querySelector('#toast').getBoundingClientRect(),t=document.querySelector('#timer');return [r.top,r.bottom,innerHeight,t?t.getBoundingClientRect().top:null]})()")
+        await page.screenshot(path="/tmp/toast.png")
+        check(box[0] >= 0 and box[1] < box[2] * 0.2 and (box[3] is None or box[1] < box[3]),
+              "The toast shows at the top, clear of the rest timer and the sets")
         await page.click("button[data-act=finish]"); await idle(page, 300)
         check("new bests: lat pulldown 125×10" in (await page.inner_text("#app")).lower(), "The finish summary lists the new best")
 

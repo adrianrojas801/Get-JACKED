@@ -99,7 +99,8 @@ label.btn{display:inline-block;border:1px solid var(--line);background:var(--chi
 .qlist li{padding:8px 0}.qlist button.small{min-width:36px;padding:6px 0}.qlist button.qx{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
 .list li.pop{animation:rowin .9s ease-out;border-radius:8px}
 @keyframes rowin{0%{background:var(--accent-soft)}100%{background:transparent}}
-#toast{position:fixed;left:50%;transform:translate(-50%,8px);bottom:calc(72px + max(24px,env(safe-area-inset-bottom)));background:var(--good);color:var(--card);padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;opacity:0;transition:opacity .2s,transform .25s var(--ease);pointer-events:none;z-index:7;max-width:90%;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+/* At the top, over the header's greeting, so it never covers the rest timer, the sets or the tab bar. */
+#toast{position:fixed;left:50%;transform:translate(-50%,-8px);top:calc(max(12px,env(safe-area-inset-top)) + 6px);background:var(--good);color:var(--card);padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;opacity:0;transition:opacity .2s,transform .25s var(--ease);pointer-events:none;z-index:7;max-width:90%;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.18)}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.act{pointer-events:auto;z-index:9}
 #undo{margin-left:12px;padding:3px 10px;border-radius:999px;background:var(--card);color:var(--good);border:none;font-weight:700;font-size:13px}
