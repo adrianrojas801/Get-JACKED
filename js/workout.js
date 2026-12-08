@@ -211,7 +211,7 @@ function warmupFor(w,i,tw){
   for(const [f,r] of plan){const v=warmStep(pe,tw*f);if(v>0&&v<tw&&(!out.length||v>out[out.length-1].w))out.push({w:v,r})}
   return out.length?out:null;
 }
-function warmPlates(e,v){const bar=plateBar(e);if(bar==null)return '';if(bar&&v===bar)return 'just the bar';const p=platesFor(v,bar);return p?p.join(' + ')+' each side':''}
+function warmPlates(e,v){const bar=plateBar(e);if(bar==null)return '';if(bar&&v===bar)return 'just the bar';const p=platesFor(v,bar);return p?plateList(p)+' each side':''}
 function warmLine(w,i,tg){
   const e=w.ex[i];if(!heavyEx(e)||e.sets.some(s=>s.d))return '';
   const tw=tg&&tg[0]?num(tg[0].w):null;
