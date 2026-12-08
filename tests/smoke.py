@@ -453,11 +453,28 @@ async def main():
         await page.evaluate("window.__keepOpen2=S.exOpen;S.exOpen=1;S.swap=1;render()"); await idle(page, 200)
         order = await page.eval_on_selector_all(".banner .row button", "b => b.map(x => x.dataset.act + (x.classList.contains('primary') ? '*' : ''))")
         check(order[:3] == ["swapall", "swapone*", "exdel"], "Swap shows Always, Today only (the main button) and Remove exercise, in that order")
+        # The picker lists lifts for the same main muscle (yours first, then more the gym has), plus Other to type a new one.
+        opts = await page.eval_on_selector_all("#swapsel option", "o => o.map(x => x.value)")
+        check("Preacher curl machine" in opts and "Lat pulldown" not in opts and "Cable curl" not in opts and opts[-1] == "__new"
+              and not await page.is_visible("#swapname"), "Swap picks from same-muscle lifts, with Other at the end and no typing box until you pick it")
+        await page.select_option("#swapsel", "__new"); await idle(page, 150)
         await page.fill("#swapname", "lat pulldown"); await page.click("button[data-act=swapone][data-i='1']"); await idle(page, 300)
         e1 = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]
         await page.evaluate("S.swap=1;render()"); await idle(page, 200)
+        await page.select_option("#swapsel", "__new"); await idle(page, 150)
         await page.fill("#swapname", "cable curl"); await page.click("button[data-act=swapone][data-i='1']"); await idle(page, 300)
         e2 = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]
+        await page.evaluate("S.swap=1;render()"); await idle(page, 200)
+        await page.select_option("#swapsel", "Preacher curl machine"); await idle(page, 150)
+        await page.click("button[data-act=swapone][data-i='1']"); await idle(page, 300)
+        e3 = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]["n"]
+        await page.evaluate("S.swap=1;render()"); await idle(page, 200)
+        back = await page.eval_on_selector_all("#swapsel option", "o => o.map(x => x.value)")
+        await page.select_option("#swapsel", "Cable curl"); await idle(page, 150)
+        await page.click("button[data-act=swapone][data-i='1']"); await idle(page, 300)
+        e4 = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]
+        check(e3 == "Preacher curl machine" and "Cable curl" in back and e4["n"] == "Cable curl" and e4["r"] == "10-12" and len(e4["sets"]) == 3,
+              "Picking a lift from the list swaps to it, and the list offers the original back")
         check(e1["n"] == "Lat pulldown" and e1["r"] == "8-12" and e1["rest"] == 90 and e1["note"].startswith("Once you hit")
               and e2["n"] == "Cable curl" and e2["r"] == "10-12" and e2["rest"] == 60 and len(e2["sets"]) == 3,
               "A swap to a lift in the program uses its own rep range, rest and note")

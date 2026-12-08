@@ -191,6 +191,26 @@ function tiredOf(w,id){
 }
 // Called by putWorkout on every change, so the mark follows edits to either lift.
 function markTired(w){if(!w||!w.date||!Array.isArray(w.ex))return;const t=tiredOf(w,wid(w.date,w.prog));if(Object.keys(t).length)w.tired=t;else delete w.tired}
+// ---------- swap picker ----------
+// Swap picks from a list instead of free typing, so the name always matches your history: lifts you've done or have in
+// your program that train the same main muscle (most recent first), then a few more the gym has for it (MOVES).
+// "Other" opens a box to type a new one, which still goes through canonLift().
+function swapChoices(e){
+  const main=(musFor(e.n)||{p:[]}).p,hit=n=>!main.length||(musFor(n)||{p:[]}).p.some(k=>main.includes(k));
+  const seen=new Set([liftKey(e.n)]),mine=[],more=[];
+  const add=(list,n)=>{const k=liftKey(n);if(!n||seen.has(k)||!hit(n))return;seen.add(k);list.push(n)};
+  liftNames().forEach(n=>add(mine,n));
+  Object.values(PROG().days).forEach(d=>d.ex.forEach(x=>add(mine,x.n)));
+  main.forEach(k=>(MOVES[k]||[]).forEach(([n])=>add(more,n)));
+  return {mine,more};
+}
+function swapPicker(e){
+  const {mine,more}=swapChoices(e),typing=S.swapNew||!(mine.length+more.length),pick=S.swapPick||mine[0]||more[0];
+  const opt=n=>`<option ${!typing&&n===pick?'selected':''}>${esc(n)}</option>`;
+  return `<label class="f">Replace with<select id="swapsel">${mine.length?`<optgroup label="You’ve done">${mine.map(opt).join('')}</optgroup>`:''}${more.length?`<optgroup label="More for this muscle">${more.map(opt).join('')}</optgroup>`:''}<option value="__new" ${typing?'selected':''}>Other: type a new one…</option></select></label>`
+    +(typing?`<label class="f" style="margin-top:8px">New exercise<input id="swapname" placeholder="Exercise name" autocomplete="off"></label>`:'');
+}
+const swapName=()=>{const t=$('#swapname'),sel=$('#swapsel');return t?t.value:sel?sel.value:''};
 function offCard(w,k){
   const e=k!=null?w.ex[k]:null;
   return coachOpen('Off day?')+`<p>${e?`First 2 sets of ${esc(e.n)} came in under target. `:''}Take it easier today?</p>
@@ -263,7 +283,7 @@ function exCard(w,id,i,open){
   let h=`<div class="card exopen ${done===e.sets.length?'exdone':''}"><div class="row between"><div class="grow"><b>${tag}${esc(e.n)}</b><div class="muted">${e.sets.length} × ${esc(e.r)} · rest ${Math.floor(restOf(w,e)/60)}:${pad(restOf(w,e)%60)}</div></div>${exFig(e.n)}<button class="small" data-act="swap" data-i="${i}">Swap</button></div>`;
   // The program note stays on one line; tap it to read the rest.
   {const nt=exNote(w,e),k=liftKey(e.n),op=S.noteOpen&&S.noteOpen[k];if(nt)h+=`<div class="exnote muted ${op?'open':''}" data-act="notetog" data-k="${esc(k)}" role="button" aria-expanded="${op?'true':'false'}">${esc(nt)}</div>`}
-  if(S.swap===i)h+=`<div class="banner"><label class="f">Replace with<input id="swapname" value="${esc(e.n)}"></label><div class="row wrap" style="margin-top:8px">${e.ti!=null?`<button class="small" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small primary" data-act="swapone" data-i="${i}">Today only</button><button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`;
+  if(S.swap===i)h+=`<div class="banner">${swapPicker(e)}<div class="row wrap" style="margin-top:8px">${e.ti!=null?`<button class="small" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small primary" data-act="swapone" data-i="${i}">Today only</button><button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`;
   // Last time, then today's target with its reason in a few words ("+1 rep", "+10 lbs"). Off days and stalls get one short line.
   const why=offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall),line=!tg||!last||/class="warn"|^Off day/.test(why);
   h+=`<div class="muted" style="margin-top:6px">${last?`Last ${short(last.date)}: ${targetText(last.sets.map(s=>({w:num(s.w)||0,r:num(s.r)})))}`:'No history yet.'}</div>`
