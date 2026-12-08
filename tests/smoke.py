@@ -399,6 +399,18 @@ async def main():
               "Removing a food offers Undo")
         await page.click("#undo"); await idle(page, 300)
         check("test bar" in (await page.inner_text("#flog")).lower(), "Undo puts it back")
+        # A long log shows the 3 most recent foods, with Show all for the rest.
+        keepd = await page.evaluate("JSON.stringify(S.days[today()]||{})")
+        await page.evaluate("(()=>{const d=clone(S.days[today()]||{date:today()});d.food=Array.from({length:8},(_,i)=>({n:'Food '+i,c:100,p:10,q:1}));putDay(today(),d);S.logOpen=null;render()})()"); await idle(page, 300)
+        shown = await page.locator("#flog li").count(); last = await page.inner_text("#flog li >> nth=-1")
+        await page.click("button[data-act=logall]"); await idle(page, 150)
+        full = await page.locator("#flog li").count()
+        await page.click("#flog li:has-text('Food 0') button[data-v='1']"); await idle(page, 200)
+        q0 = await page.evaluate("S.days[today()].food[0].q")
+        await page.click("button[data-act=logall]"); await idle(page, 150)
+        check(shown == 3 and "Food 7" in last and "logged · 8" in (await page.inner_text("#flog")).lower() and full == 8 and q0 == 2
+              and await page.locator("#flog li").count() == 3, "A long food log shows the 3 most recent, Show all opens the rest, and their buttons work")
+        await page.evaluate(f"(()=>{{putDay(today(),JSON.parse({json.dumps(keepd)}));render()}})()"); await idle(page, 300)
 
         await page.click("button[data-act=startw]"); await idle(page, 300)
         app = await page.inner_text("#app")
