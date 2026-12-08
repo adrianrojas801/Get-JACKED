@@ -296,3 +296,4 @@ details.pday summary::-webkit-details-marker{display:none}
 .pbtns{display:flex;flex-direction:column;gap:4px}.pbtns button.small{min-width:36px;padding:6px 0}
 .pbtns button.qx{color:var(--bad)}
 #auth .ok{color:var(--good);font-size:13px}
+#flog>.row{margin:16px 0 8px}

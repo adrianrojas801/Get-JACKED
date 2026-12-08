@@ -27,7 +27,15 @@ function proteinIdea(d,t){
 }
 function pq(d,p){return ((d.food||[]).find(f=>sameFood(f,p))||{}).q||0}
 function foodSum(d,t){const tot=foodTotals(d);return `<div class="fsum"><div class="muted">${tot.p>=t.pro?'<span class="good">Protein hit ✓</span>':`${fmt(t.pro-tot.p)} g protein to go`} · ${tot.c>=t.cal?'calories hit':fmt(t.cal-tot.c)+' cal left'}</div>${S.dk===today()?proteinIdea(d,t):''}</div>`}
-function foodLog(d){return `<div id="flog">${(d.food||[]).length?`<h3>Logged</h3><ul class="list">`+d.food.map((f,i)=>`<li data-fn="${esc(f.n)}"><div class="grow">${esc(f.n)}${(f.q||1)>1?` <b>×${f.q}</b>`:''}<div class="muted">${fmt(f.c*(f.q||1))} cal · ${r1(f.p*(f.q||1))} g</div></div><button class="small" data-act="fq" data-i="${i}" data-v="-1">−</button><button class="small" data-act="fq" data-i="${i}" data-v="1">+</button></li>`).join('')+`</ul>`:''}</div>`}
+// The log shows the 3 most recent foods; Show all opens the rest (per day, for this visit). Short logs show in full.
+const LOG_SHOW=3;
+function foodLog(d){
+  const food=d.food||[];if(!food.length)return '<div id="flog"></div>';
+  const open=S.logOpen===S.dk||food.length<=LOG_SHOW+1,from=open?0:food.length-LOG_SHOW;
+  const row=(f,i)=>`<li data-fn="${esc(f.n)}"><div class="grow">${esc(f.n)}${(f.q||1)>1?` <b>×${f.q}</b>`:''}<div class="muted">${fmt(f.c*(f.q||1))} cal · ${r1(f.p*(f.q||1))} g</div></div><button class="small" data-act="fq" data-i="${i}" data-v="-1">−</button><button class="small" data-act="fq" data-i="${i}" data-v="1">+</button></li>`;
+  return `<div id="flog"><div class="row between"><h3>Logged · ${food.length}</h3>${food.length>LOG_SHOW+1?`<button class="link" data-act="logall" aria-expanded="${open}">${open?'Show less':`Show all ${food.length}`}</button>`:''}</div>`
+    +`<ul class="list">${food.map((f,i)=>i>=from?row(f,i):'').join('')}</ul></div>`;
+}
 // The foods you log most, with the ones you usually eat around this time of day first. Quick-add foods fill any gaps.
 // Only earlier days count, so the buttons don't move while you're logging.
 function topFoods(k,n=6){
