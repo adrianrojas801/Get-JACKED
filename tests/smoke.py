@@ -475,6 +475,24 @@ async def main():
         e4 = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]
         check(e3 == "Preacher curl machine" and "Cable curl" in back and e4["n"] == "Cable curl" and e4["r"] == "10-12" and len(e4["sets"]) == 3,
               "Picking a lift from the list swaps to it, and the list offers the original back")
+        # Add exercise picks from a list too: your lifts not already in this workout, then the gym's by muscle, then Other.
+        keepw = await page.evaluate("JSON.stringify(curWorkout())")
+        await page.click("button[data-act=axopen]"); await idle(page, 150)
+        groups = await page.eval_on_selector_all("#axsel optgroup", "g => g.map(x => x.label)")
+        opts = await page.eval_on_selector_all("#axsel option", "o => o.map(x => x.value)")
+        inw = await page.evaluate("curWorkout().ex.map(x=>x.n)")
+        await page.select_option("#axsel", "Face pull"); await idle(page, 150)
+        filled = [await page.input_value("#axs"), await page.input_value("#axr")]
+        await page.click("button[data-act=axadd]"); await idle(page, 300)
+        added = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][-1]
+        await page.click("button[data-act=axopen]"); await idle(page, 150)
+        await page.select_option("#axsel", "__new"); await idle(page, 150)
+        await page.fill("#axn", "face  PULLS"); await page.click("button[data-act=axadd]"); await idle(page, 300)
+        typed = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][-1]["n"]
+        check("Rear delts" in " ".join(groups) and opts[-1] == "__new" and not any(n in opts for n in inw) and filled == ["3", "12-20"]
+              and added["n"] == "Face pull" and added["r"] == "12-20" and added["rest"] == 60 and typed == "Face pull",
+              "Add exercise picks from your lifts and the gym's by muscle (none already in the workout), fills sets and reps, and Other still matches names")
+        await page.evaluate(f"(()=>{{putWorkout(JSON.parse({json.dumps(keepw)}));S.exOpen=null;render()}})()"); await idle(page, 200)
         check(e1["n"] == "Lat pulldown" and e1["r"] == "8-12" and e1["rest"] == 90 and e1["note"].startswith("Once you hit")
               and e2["n"] == "Cable curl" and e2["r"] == "10-12" and e2["rest"] == 60 and len(e2["sets"]) == 3,
               "A swap to a lift in the program uses its own rep range, rest and note")

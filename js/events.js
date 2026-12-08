@@ -43,6 +43,7 @@ app.addEventListener('change',e=>{
   if(el.id==='wdate'){if(el.value){S.reorder=false;S.wd=el.value;S.wp=wpFor(S.wd);S.swap=null;S.exOpen=null;render()}}
   else if(el.id==='wprog'){S.reorder=false;S.wp=el.value;wpSave(S.wd,S.wp);S.swap=null;S.exOpen=null;render()}
   else if(el.id==='liftsel'){S.lift=el.value;render()}
+  else if(el.id==='axsel'){if(el.value==='__new'){S.addNew=true;render();const t=$('#axn');if(t)t.focus()}else{S.addNew=false;S.addPick=el.value;render()}}
   else if(el.id==='swapsel'){if(el.value==='__new'){S.swapNew=true;render();const t=$('#swapname');if(t)t.focus()}else{S.swapNew=false;S.swapPick=el.value;render()}}
   else if(el.id==='goalsel'){const s=clone(cfg());s.profile=Object.assign({},s.profile,{goal:el.value});s.phaseStart=today();putSettings(s);render()}
   else if(ds.set){const s=clone(cfg());s[ds.set]=num(el.value);putSettings(s);render()}
@@ -147,10 +148,10 @@ app.addEventListener('click',e=>{
       while(ex.sets.length>Math.max(want,done)&&!ex.sets[ex.sets.length-1].d)ex.sets.pop()}
     putWorkout(w);S.swap=null;render()}
   else if(act==='exdel'){const before=curWorkout(),w=curWorkout(),gone=w.ex.splice(i,1)[0];putWorkout(w);S.swap=null;S.exOpen=null;render();if(gone)undoWorkout(before,gone.n)}
-  else if(act==='axclose'){S.addEx=false;render()}
-  else if(act==='axopen'){S.addEx=true;render();const x=$('#axn');x&&x.focus()}
-  else if(act==='axadd'){const n=canonLift($('#axn').value);if(!n)return;const sets=Math.max(1,Math.min(10,num($('#axs').value)||3));const r=($('#axr').value||'8-12').replace(/[–—]/g,'-');const w=curWorkout();
-    w.ex.push({n,s:sets,r:/^\d+-\d+$/.test(r)?r:'8-12',rest:90,ss:'',note:'',ti:null,sets:Array.from({length:sets},()=>({w:'',r:'',d:false}))});putWorkout(w);S.addEx=false;S.exOpen=w.ex.length-1;render()}
+  else if(act==='axclose'){S.addEx=false;S.addNew=false;S.addPick=null;render()}
+  else if(act==='axopen'){S.addEx=true;S.addNew=false;S.addPick=null;render();const x=$('#axn');x&&x.focus()}
+  else if(act==='axadd'){const t=$('#axn'),sel=$('#axsel'),n=canonLift(t?t.value:sel?sel.value:'');if(!n||n==='__new')return;const dflt=addDefaults(n);S.addNew=false;S.addPick=null;const sets=Math.max(1,Math.min(10,num($('#axs').value)||3));const r=($('#axr').value||'8-12').replace(/[–—]/g,'-');const w=curWorkout();
+    w.ex.push({n,s:sets,r:/^\d+-\d+$/.test(r)?r:'8-12',rest:dflt.rest,ss:'',note:'',ti:null,sets:Array.from({length:sets},()=>({w:'',r:'',d:false}))});putWorkout(w);S.addEx=false;S.exOpen=w.ex.length-1;render()}
   else if(act==='finish'){const w=curWorkout();if(!w.done)w.t1=Date.now();w.done=true;putWorkout(w);flushAll();stopTimer();render();glideTop()}
   else if(act==='pushon')pushOn();
   else if(act==='pushoff')pushOff();
