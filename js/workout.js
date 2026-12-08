@@ -122,7 +122,8 @@ function viewWorkout(){
     else{const k=offTrigger(w,id);if(k!=null||S.offAsk)h+=offCard(w,k)}
   }
   w.ex.forEach((e,i)=>{h+=exCard(w,id,i,i===open)});
-  if(S.addEx)h+=`<div class="card"><div class="row between" style="margin-bottom:10px"><h2 style="margin:0">Add exercise</h2><button class="small" data-act="axclose">Cancel</button></div><div class="grid3"><input id="axn" placeholder="Name" style="grid-column:1/4"><input id="axs" type="number" inputmode="numeric" value="3" placeholder="sets"><input id="axr" value="8-12" placeholder="reps (8-12)"><button class="primary" data-act="axadd">Add</button></div></div>`;
+  if(S.addEx){const pk=addPick(),d=addDefaults(S.addNew?'':pk);
+    h+=`<div class="card"><div class="row between" style="margin-bottom:10px"><h2 style="margin:0">Add exercise</h2><button class="small" data-act="axclose">Cancel</button></div>${addPicker(pk)}<div class="grid3" style="margin-top:8px"><input id="axs" type="number" inputmode="numeric" value="${d.s}" placeholder="sets" aria-label="Sets"><input id="axr" value="${esc(d.r)}" placeholder="reps (8-12)" aria-label="Rep range"><button class="primary" data-act="axadd">Add</button></div></div>`}
   else h+=`<button data-act="axopen" style="width:100%;margin:4px 0">+ Add exercise</button>`;
   h+=cardioCard(w.date);
   h+=`<div class="card"><label class="f">Session notes<textarea data-wnote="1" placeholder="How it felt, what to change…">${esc(w.note||'')}</textarea></label></div>`;
@@ -209,6 +210,28 @@ function swapPicker(e){
   const opt=n=>`<option ${!typing&&n===pick?'selected':''}>${esc(n)}</option>`;
   return `<label class="f">Replace with<select id="swapsel">${mine.length?`<optgroup label="You’ve done">${mine.map(opt).join('')}</optgroup>`:''}${more.length?`<optgroup label="More for this muscle">${more.map(opt).join('')}</optgroup>`:''}<option value="__new" ${typing?'selected':''}>Other: type a new one…</option></select></label>`
     +(typing?`<label class="f" style="margin-top:8px">New exercise<input id="swapname" placeholder="Exercise name" autocomplete="off"></label>`:'');
+}
+// Add exercise picks the same way: lifts you've done or have in your program (most recent first, minus what's already
+// in this workout), then everything the gym has by muscle (MOVES), then Other to type. Sets and reps fill in from the
+// program, else MOVES, else 3 × 8-12.
+function addChoices(){
+  const w=curWorkout(),seen=new Set((w.ex||[]).map(x=>liftKey(x.n))),mine=[],more={};
+  const fresh=n=>{const k=liftKey(n);if(!n||seen.has(k))return false;seen.add(k);return true};
+  liftNames().forEach(n=>fresh(n)&&mine.push(n));
+  Object.values(PROG().days).forEach(d=>d.ex.forEach(x=>fresh(x.n)&&mine.push(x.n)));
+  Object.entries(MOVES).forEach(([k,l])=>l.forEach(([n])=>{if(fresh(n))(more[k]=more[k]||[]).push(n)}));
+  return {mine,more};
+}
+const addPick=()=>{const c=addChoices(),first=c.mine[0]||Object.values(c.more).flat()[0]||'';return S.addPick&&[...c.mine,...Object.values(c.more).flat()].includes(S.addPick)?S.addPick:first};
+function addDefaults(n){
+  if(n){for(const d of Object.values(PROG().days)){const x=d.ex.find(y=>sameLift(y.n,n));if(x)return {s:x.s,r:x.r,rest:x.rest}}
+    for(const l of Object.values(MOVES)){const x=l.find(([m])=>sameLift(m,n));if(x)return {s:3,r:x[1],rest:x[2]}}}
+  return {s:3,r:'8-12',rest:90};
+}
+function addPicker(pk){
+  const {mine,more}=addChoices(),typing=S.addNew||!pk,opt=n=>`<option ${!typing&&n===pk?'selected':''}>${esc(n)}</option>`;
+  return `<label class="f">Exercise<select id="axsel">${mine.length?`<optgroup label="You’ve done">${mine.map(opt).join('')}</optgroup>`:''}${Object.entries(more).map(([k,l])=>`<optgroup label="${esc(MUS_NAME[k]||k)}">${l.map(opt).join('')}</optgroup>`).join('')}<option value="__new" ${typing?'selected':''}>Other: type a new one…</option></select></label>`
+    +(typing?`<label class="f" style="margin-top:8px">New exercise<input id="axn" placeholder="Exercise name" autocomplete="off"></label>`:'');
 }
 const swapName=()=>{const t=$('#swapname'),sel=$('#swapsel');return t?t.value:sel?sel.value:''};
 function offCard(w,k){
