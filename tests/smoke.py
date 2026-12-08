@@ -451,6 +451,8 @@ async def main():
               "Exercise names match ignoring capitals, spaces, hyphens, plurals, 'machine' and DB; a swap snaps to the existing name")
         # Swapping in a lift that's already in the program brings its own reps, rest and note; swapping back restores the slot's.
         await page.evaluate("window.__keepOpen2=S.exOpen;S.exOpen=1;S.swap=1;render()"); await idle(page, 200)
+        order = await page.eval_on_selector_all(".banner .row button", "b => b.map(x => x.dataset.act + (x.classList.contains('primary') ? '*' : ''))")
+        check(order[:3] == ["swapall", "swapone*", "exdel"], "Swap shows Always, Today only (the main button) and Remove exercise, in that order")
         await page.fill("#swapname", "lat pulldown"); await page.click("button[data-act=swapone][data-i='1']"); await idle(page, 300)
         e1 = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]
         await page.evaluate("S.swap=1;render()"); await idle(page, 200)
