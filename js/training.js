@@ -28,10 +28,14 @@ function targetFor(last,ex,stall){
 const SMITH_BAR=25,PLATES=[45,25,10,5,2.5];
 const plateBar=ex=>/hack squat/i.test(ex.n)?0:(/smith/i.test(ex.n)||/^smith\b/i.test(ex.note||''))?SMITH_BAR:null;
 function platesFor(total,bar){let side=(num(total)-bar)/2;if(!(side>0))return null;const out=[];for(const p of PLATES)while(side>=p-1e-9){out.push(p);side-=p}return side>1e-9?null:out}
+// "45 + two 10s": repeated plates are counted in words, so "10 + 10" can't be read as one 10 on each side.
+const COUNT=['','','two','three','four','five','six'];
+function plateList(p){const g=[];for(const v of p){const last=g[g.length-1];if(last&&last[0]===v)last[1]++;else g.push([v,1])}
+  return g.map(([v,c])=>c>1?`${COUNT[c]||c} ${v}s`:`${v}`).join(' + ')}
 function platesText(ex,w){
   const bar=plateBar(ex),t=num(w);if(bar==null||!t)return '';
   if(bar&&t===bar)return `Just the ${bar} lb bar`;
-  const p=platesFor(t,bar);return p?(bar?`${bar} lb bar + `:'')+p.join(' + ')+' each side':'';
+  const p=platesFor(t,bar);return p?(bar?`${bar} lb bar + `:'')+plateList(p)+' each side':'';
 }
 const targetText=t=>{const same=t.every(x=>x.w===t[0].w);return same?`${t[0].w||'BW'} × ${t.map(x=>x.r).join(', ')}`:t.map(x=>`${x.w||'BW'}×${x.r}`).join(' · ')};
 // The short reason next to today's target: "+1 rep", "+10 lbs", or a back-off after a stall. First time: what to pick.
