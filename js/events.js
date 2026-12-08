@@ -43,6 +43,7 @@ app.addEventListener('change',e=>{
   if(el.id==='wdate'){if(el.value){S.reorder=false;S.wd=el.value;S.wp=wpFor(S.wd);S.swap=null;S.exOpen=null;render()}}
   else if(el.id==='wprog'){S.reorder=false;S.wp=el.value;wpSave(S.wd,S.wp);S.swap=null;S.exOpen=null;render()}
   else if(el.id==='liftsel'){S.lift=el.value;render()}
+  else if(el.id==='swapsel'){if(el.value==='__new'){S.swapNew=true;render();const t=$('#swapname');if(t)t.focus()}else{S.swapNew=false;S.swapPick=el.value;render()}}
   else if(el.id==='goalsel'){const s=clone(cfg());s.profile=Object.assign({},s.profile,{goal:el.value});s.phaseStart=today();putSettings(s);render()}
   else if(ds.set){const s=clone(cfg());s[ds.set]=num(el.value);putSettings(s);render()}
   else if(ds.pre!=null&&ds.pf==='g')render();
@@ -130,11 +131,11 @@ app.addEventListener('click',e=>{
   else if(act==='setdel'){const w=curWorkout();const st=w.ex[i].sets;if(st.length>1&&!st[st.length-1].d){st.pop();putWorkout(w);render()}}
   else if(act==='rest')startTimer(+ds.v);
   else if(act==='warmgo'){S.warmDone=S.warmDone||{};S.warmDone[ds.k]=true;render();startTimer(+ds.v)}
-  else if(act==='swap'){S.swap=S.swap===i?null:i;render()}
+  else if(act==='swap'){S.swap=S.swap===i?null:i;S.swapNew=false;S.swapPick=null;render()}
   else if(act==='reorder'){S.reorder=!S.reorder;S.swap=null;S.exOpen=null;render()}
   else if(act==='mv'){const w=curWorkout();const j=i+(+ds.v);if(j<0||j>=w.ex.length)return;const t=w.ex[i];w.ex[i]=w.ex[j];w.ex[j]=t;S.exOpen=null;putWorkout(w);render()}
   else if(act==='swapx'){S.swap=null;render()}
-  else if(act==='swapone'||act==='swapall'){const n=canonLift($('#swapname').value);if(!n)return;const w=curWorkout();const ex=w.ex[i];
+  else if(act==='swapone'||act==='swapall'){const n=canonLift(swapName());if(!n||n==='__new')return;S.swapNew=false;S.swapPick=null;const w=curWorkout();const ex=w.ex[i];
     // A lift that's already in the program brings its own sets, reps, rest, jump and note. A new lift keeps the slot's.
     const slot=ex.ti!=null&&dayOf(w.prog)?dayOf(w.prog).ex[ex.ti]:null,src=progEx(n,w.prog),own=src?clone(src):slot?Object.assign(clone(slot),{note:'',inc:undefined}):null;
     if(act==='swapall'&&ex.ti!=null){const s=clone(cfg());const pe=s.program&&s.program.days[w.prog]&&s.program.days[w.prog].ex[ex.ti];
