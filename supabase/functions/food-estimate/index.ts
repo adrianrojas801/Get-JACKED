@@ -155,8 +155,15 @@ Deno.serve(async (req) => {
     console.error("no_estimate", out?.stop_reason, text.slice(0, 600));
     return json({ error: "invalid_json" }, 502);
   }
-  const items = (Array.isArray(est.items) ? est.items : [])
+  // The model sometimes passes the items array as a JSON string inside the tool input. Read it either way.
+  let raw: unknown = est.items;
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw); } catch { raw = []; }
+  }
+  const items = (Array.isArray(raw) ? raw : [])
     .map((x: { n?: unknown; c?: unknown; p?: unknown; q?: unknown }) => ({ n: String(x?.n ?? "").slice(0, 80), c: Number(x?.c) || 0, p: Number(x?.p) || 0, q: Number(x?.q) || 1 }))
     .filter((x: { n: string }) => x.n);
+  // An empty answer with no reason given is suspicious: log the raw tool input so it can be diagnosed.
+  if (!items.length) console.error("empty_estimate", out?.stop_reason, JSON.stringify(est).slice(0, 600));
   return json({ items, note: String(est.note ?? "") });
 });
