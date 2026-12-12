@@ -509,17 +509,17 @@ async def main():
               and e2["n"] == "Cable curl" and e2["r"] == "10-12" and e2["rest"] == 60 and len(e2["sets"]) == 3,
               "A swap to a lift in the program uses its own rep range, rest and note")
         await page.evaluate("S.exOpen=window.__keepOpen2;render()"); await idle(page, 200)
-        # Warm-ups: heavy lifts get a ladder from today's target; a second heavy lift for the same muscle gets one set; light lifts get none.
+        # Warm-ups: heavy lifts get one set at about 70% × 5 of today's target; light lifts get none.
         wu = await page.evaluate("""(()=>{const st=()=>[{w:'',r:'',d:false}];
           const w={prog:'zz',ex:[{n:'Smith squat',rest:180,sets:st()},{n:'Hack squat',rest:180,sets:st()},{n:'Leg curl',rest:90,sets:st()},{n:'Seated DB shoulder press',rest:150,sets:st()}]};
           const f=(i,t)=>JSON.stringify(warmupFor(w,i,t));
-          return [f(0,175),f(1,140),f(2,100),f(3,50),warmPlates({n:'Smith squat'},90),warmLine(w,0,[{w:175,r:6}]).includes('90 × 8'),warmLine(w,0,null).includes('2 light sets'),
+          return [f(0,175),f(1,140),f(2,100),f(3,50),warmPlates({n:'Smith squat'},90),warmLine(w,0,[{w:175,r:6}]).includes('125 × 5'),warmLine(w,0,null).includes('1 light set'),
             fixedNote({rest:150,note:'Bench on notch 4. Warm up 25s a side × 10 first (don’t log it). Log total: plates on both sides + 25 lb bar.'}),
             fixedNote({rest:90,note:'Alternating arms. Warm up with 30s first (don’t log it). Log per dumbbell.'}).includes('Warm up')]})()""")
-        check(wu == ['[{"w":90,"r":8},{"w":140,"r":3}]', '[{"w":100,"r":5}]', 'null', '[{"w":25,"r":8},{"w":35,"r":5}]',
+        check(wu == ['[{"w":125,"r":5}]', '[{"w":100,"r":5}]', 'null', '[{"w":35,"r":5}]',
                      '25 + 5 + 2.5 each side', True, True, 'Bench on notch 4. Log total: plates on both sides + 25 lb bar.', True],
-              "Warm-ups: a ladder from today's target on the first heavy lift, one set on the next for the same muscle, none on light lifts")
-        # Each warm-up set has Done, which starts a short rest: 60 s between warm-ups, 90 s before the first work set.
+              "Warm-ups: one set at about 70% x 5 of today's target on heavy lifts, none on light lifts")
+        # The warm-up set has Done, which ticks it off and starts a 90 s rest before the first work set.
         await page.evaluate("""(()=>{const st=()=>[{w:'',r:'',d:false}];const w={date:today(),prog:'zz',ex:[{n:'Smith squat',rest:180,sets:st()}]};
           window.__ww=w;const d=document.createElement('div');d.id='wtest';d.innerHTML=warmLine(w,0,[{w:175,r:6}]);document.querySelector('#app').prepend(d)})()""")
         btns = await page.eval_on_selector_all("#wtest button[data-act=warmgo]", "b => b.map(x => x.dataset.v)")
@@ -528,10 +528,8 @@ async def main():
         await page.evaluate("""(()=>{const d=document.createElement('div');d.id='wtest';d.innerHTML=warmLine(window.__ww,0,[{w:175,r:6}]);document.querySelector('#app').prepend(d)})()""")
         left = await page.eval_on_selector_all("#wtest button[data-act=warmgo]", "b => b.length")
         ticks = await page.locator("#wtest .warmok").count()
-        await page.click("#wtest button[data-act=warmgo]"); await idle(page, 150)
-        t2 = await page.inner_text("#tleft")
-        check(btns == ["60", "90"] and t1 in ("1:00", "0:59") and left == 1 and ticks == 1 and t2 in ("1:30", "1:29"),
-              "Warm-up Done ticks the set off and starts 60 s between warm-ups, 90 s before the first work set")
+        check(btns == ["90"] and t1 in ("1:30", "1:29") and left == 0 and ticks == 1,
+              "The warm-up set's Done ticks it off and starts a 90 s rest before the first work set")
         await page.evaluate("stopTimer(); S.warmDone = {}; render()"); await idle(page, 100)
         # Tired from earlier work: a lift under target after an earlier same-muscle lift went 2+ reps over doesn't lower next time.
         tired = await page.evaluate("""(()=>{const D=k=>addDays(today(),-k),keep=clone(S.workouts);
