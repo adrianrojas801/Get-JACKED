@@ -202,6 +202,19 @@ def main():
         r = anon(f"select public.log_step_samples('{tok2}', '')")
         check(r.returncode == 0 and "No steps found" in r.stdout and val(f"select data ->> 'steps' {today}") == "1200",
               "An empty read (Health locked) keeps the saved steps instead of writing 0")
+        # Two days at once: each day is merged on its own and written to its own log, so the morning run fills in yesterday.
+        Y = lambda hm: f"{D1}T{hm}:00-06:00"
+        both = "\n".join([
+            f"{Y('21:00')}|{Y('21:20')}|1000|{W}",
+            f"{Y('21:00')}|{Y('21:20')}|900|{P}",      # yesterday, inside Watch time: 0
+            f"{Y('23:00')}|{Y('23:10')}|300|{P}",      # yesterday, Watch not recording: 300
+            f"{T('07:00')}|{T('07:10')}|500|{W}",
+        ])
+        yday = f"from public.docs where user_id = '{A}' and id = (current_date - 1)::text"
+        r = anon(f"select public.log_step_samples('{tok2}', {q(both)}, current_date)")
+        check(r.returncode == 0 and val(f"select data ->> 'steps' {yday}") == "1300" and val(f"select data ->> 'steps' {today}") == "500"
+              and "1300 steps on" in r.stdout and "500 steps on" in r.stdout,
+              "Samples from yesterday and today each land on their own day, merged per day")
         psql("delete from public.step_tokens", A)
         check(anon(f"select public.log_steps('{tok2}', 1)").returncode != 0 and anon(f"select public.log_sleep('{tok2}', {q(night)})").returncode != 0
               and anon(f"select public.log_step_samples('{tok2}', {q(two)})").returncode != 0,

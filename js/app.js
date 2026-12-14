@@ -79,7 +79,7 @@ const urlTip=end=>`Copy the URL with the button below instead of typing it: it m
 function stepsHelp(tok){
   return `<ol class="plain" style="padding-left:20px">
      ${tok?'<li>Open the <b>Shortcuts</b> app, tap <b>+</b> and name it “Send steps”.</li>':''}
-     <li>${tok?'Add':'Keep'} <b>Find Health Samples</b> with <b>Type is Steps</b> and <b>Start Date is today</b>. Leave <b>Group by</b> on <b>None</b>: grouping adds your iPhone and Watch together.${tok?' Allow Health access if asked.':' Delete the <b>Calculate Statistics</b> action if you have one.'}</li>
+     <li>${tok?'Add <b>Find Health Samples</b> with':'In <b>Find Health Samples</b>, set'} <b>Type is Steps</b> and <b>Start Date is in the last 2 days</b>. Two days means the first run each morning finishes yesterday’s count. Leave <b>Group by</b> on <b>None</b>: grouping adds your iPhone and Watch together.${tok?' Allow Health access if asked.':' Delete the <b>Calculate Statistics</b> action if you have one.'}</li>
      ${repeatSteps(['Start Date','End Date','Value','Source'])}
      ${tok?'<li>Add <b>Date</b> and leave it on <b>Current Date</b>. Then add <b>Format Date</b>, set Date Format to <b>Custom</b> and type <code>yyyy-MM-dd</code>.</li>':''}
      <li>${tok?'Add <b>Get Contents of URL</b>. '+urlTip('log_step_samples')+' Tap the <b>&gt;</b> next to it, set Method to <b>POST</b>, and under Headers add <code>apikey</code> with the key below.':'In the steps <b>Get Contents of URL</b>, replace the URL with the one below. '+urlTip('log_step_samples')}</li>
