@@ -687,6 +687,9 @@ async def main():
               "Every suggested move is mapped to the muscle it's suggested for")
         await page.click("svg.mfig-xl path[data-mus=quads]"); await idle(page, 200)
         await page.click(".banner button[data-act=focus][data-k=quads]"); await idle(page, 300)
+        badge = await page.evaluate("(document.querySelector('#nav button[data-tab=plan] .navbadge')||{}).textContent||''")
+        check(badge == str(await page.evaluate("suggestions().length")) and badge != "",
+              "The Plan tab shows a count of waiting suggestions")
         await page.click("nav button[data-tab=plan]"); await idle(page, 300)
         plan_txt = (await page.inner_text("#app")).lower()
         check("suggested changes" in plan_txt and "add leg extension (3 × 10-15) to back day" in plan_txt and "add a set of lat pulldown" not in plan_txt,
@@ -700,6 +703,7 @@ async def main():
         await page.click("button[data-act=sugskip]"); await idle(page, 300)
         check("suggested changes" not in (await page.inner_text("#app")).lower() and (await settings(page))["skipSug"] == {"add:quads": sunday},
               "Not now hides a suggestion for the week")
+        check(await page.locator("#nav button[data-tab=plan] .navbadge").count() == 0, "The Plan count clears when nothing is waiting")
         await page.click("nav button[data-tab=today]"); await idle(page, 200)
         await page.fill("input[data-day=shoulders]", "48.5"); await idle(page, 1000)
         check((await page.evaluate(f"window.__docs['days/{ago(0)}']")).get("shoulders") == 48.5, "A measurement saves on the day's log")

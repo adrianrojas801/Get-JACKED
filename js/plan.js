@@ -172,6 +172,16 @@ function viewPlan(){
   return h;
 }
 
+// A count on the Plan tab when something there waits for you: suggested changes (not put off with Not now) and a new
+// program ready to use. It clears as you act on them.
+function navBadges(){
+  const b=document.querySelector('#nav button[data-tab=plan]');if(!b)return;
+  let n=0;try{n=suggestions().length+(S.newPlan?1:0)}catch(e){n=0}
+  let el=b.querySelector('.navbadge');
+  if(!n){if(el)el.remove();b.removeAttribute('aria-description');return}
+  if(!el){el=document.createElement('span');el.className='navbadge';el.setAttribute('aria-hidden','true');b.appendChild(el)}
+  el.textContent=n>9?'9+':String(n);b.setAttribute('aria-description',`${n} suggestion${n>1?'s':''} waiting`);
+}
 function render(){
   {const td=today(),pg=schedOn(td);const hs=$('#hsub');if(hs)hs.textContent=parseKey(td).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})+' · '+titleOf(pg)}
   S.needRender=false;
@@ -191,6 +201,7 @@ function render(){
   $('#app').innerHTML=h;
   if(keep){const sh=$('.sheet');if(sh){sh.style.animation='none';sh.scrollTop=keep}}
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));
+  navBadges();
 }
 // The header greets the person by name once it's known. Until then (and when signed out) it says Get Jacked.
 // One greeting per app open, picked at random.
