@@ -746,7 +746,7 @@ async def main():
         await page.click("button[data-act=sleephelp]"); await idle(page, 200)
         await page.click("button[data-act=stepshelp]"); await idle(page, 200)
         app = await page.inner_text("#app")
-        check("Delete the Calculate Statistics" in app and "p_samples" in app and "/rest/v1/rpc/log_step_samples" in await page.content()
+        check("Delete the Calculate Statistics" in app and "in the last 2 days" in app and "p_samples" in app and "/rest/v1/rpc/log_step_samples" in await page.content()
               and "tok_" not in await page.content(), "Update steps for Apple Watch shows how to change an existing Shortcut, without a token")
         await page.click("button[data-act=stepshelp]"); await idle(page, 200)
         await page.click("button[data-act=stepoff]"); await idle(page, 300)
