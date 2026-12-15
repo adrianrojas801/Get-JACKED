@@ -200,7 +200,11 @@ const MOVES={
   hams:[['Seated leg curl','10-15',90],['Lying leg curl','10-15',90]],
   calves:[['Standing calf raise','10-15',60],['Seated calf raise','12-20',60]],
   adductors:[['Hip adduction machine','12-20',60]],abductors:[['Hip abduction machine','12-20',60]]};
-const planNames=()=>new Set(Object.values(PROG().days).flatMap(d=>d.ex.map(e=>e.n.toLowerCase())));
+// Whether the program already has this lift or a close variant of it: "Cable rear delt fly" counts as already there when
+// the program has "Single-arm cable rear delt fly". Used so a suggestion never adds or swaps in a lift you already do.
+const LIFT_EXTRA=new Set(['single','one','arm','arms','unilateral','alternating','seated','standing']);
+const liftCore=n=>String(n||'').toLowerCase().split(/[^a-z0-9]+/).filter(w=>w&&!LIFT_EXTRA.has(w)).map(w=>liftKey(w)).join('');
+const planHas=n=>Object.values(PROG().days).some(d=>d.ex.some(e=>sameLift(e.n,n)||liftCore(e.n)===liftCore(n)));
 // Up to four changes worth making to the program right now. Each has an id, what it does, why, and apply(settings).
 //  - a focus muscle whose PLAN gives it under 10 sets: one more set on a lift that trains it, or a new lift if none does
 //    (if the plan is fine and you just missed days, that's the check-in's job, not a program change)
@@ -212,11 +216,11 @@ function suggestions(){
     let best=null;for(const k of active)dayOf(k).ex.forEach((e,i)=>{if(mainLiftOf(m)(e.n)&&e.s<5&&(!best||e.s<best.e.s))best={k,i,e}});
     const why=`${MUS_NAME[m]} is a focus, but your plan gives it ${r1(have)} sets a week.`;
     if(best)add({id:'set:'+m,text:`Add a set of ${best.e.n} on ${titleOf(best.k)}`,why,apply:s=>{s.program.days[best.k].ex[best.i].s++}});
-    else if(MOVES[m]&&active.length){const mv=MOVES[m].find(x=>!planNames().has(x[0].toLowerCase()))||MOVES[m][0],k=active.slice().sort((a,b)=>dayOf(a).ex.length-dayOf(b).ex.length)[0];
+    else if(MOVES[m]&&active.length){const mv=MOVES[m].find(x=>!planHas(x[0]))||MOVES[m][0],k=active.slice().sort((a,b)=>dayOf(a).ex.length-dayOf(b).ex.length)[0];
       add({id:'add:'+m,text:`Add ${mv[0]} (3 × ${mv[1]}) to ${titleOf(k)}`,why:`${MUS_NAME[m]} is a focus, but nothing in your plan trains it directly.`,apply:s=>{s.program.days[k].ex.push({n:mv[0],s:3,r:mv[1],rest:mv[2]})}})}}
   for(const n of new Set(active.flatMap(k=>dayOf(k).ex.map(e=>e.n)))){
     const st=stallOf(liftHistory(n)),mm=musFor(n);if(!st||!mm||daysBetween(st.since,today())<28)continue;
-    const alt=(MOVES[mm.p[0]]||[]).find(x=>!planNames().has(x[0].toLowerCase()));if(!alt)continue;
+    const alt=(MOVES[mm.p[0]]||[]).find(x=>!planHas(x[0]));if(!alt)continue;
     add({id:'swap:'+n,text:`Swap ${n} for ${alt[0]}`,why:`No new best since ${short(st.since)}, even after backing off. A similar move often gets it going again.`,
       apply:s=>{for(const d of Object.values(s.program.days))for(const e of d.ex)if(e.n===n){e.n=alt[0];delete e.note;delete e.inc}}})}
   return out.slice(0,4);

@@ -682,6 +682,12 @@ async def main():
         check((await settings(page)).get("focus") == ["lats"] and "lats under 10 sets. add a few in plan" in (await page.inner_text("#app")).lower(),
               "Marking a focus muscle saves it and flags it when it's under 10 sets")
 
+        # Suggestions never add or swap in a lift the program already has, counting close variants (single-arm, seated...).
+        dup = await page.evaluate("""(()=>{const keep=S.settings.program;
+          S.settings.program={days:{p:{t:'Pull',ex:[{n:'Face pull',s:3,r:'12-20',rest:60},{n:'Single-arm cable rear delt fly',s:3,r:'12-20',rest:60},{n:'Reverse pec deck',s:3,r:'12-20',rest:60}]}},order:['p'],sched:['p','rest','rest','rest','rest','rest','rest']};
+          const r=[planHas('Cable rear delt fly'),planHas('reverse pec decks'),planHas('Cable fly'),planHas('Seated cable row'),
+            (MOVES.rdelt||[]).find(x=>!planHas(x[0]))||null];S.settings.program=keep;return JSON.stringify(r)})()""")
+        check(dup == '[true,true,false,false,null]', "Suggestions treat Cable rear delt fly as already in a plan with Single-arm cable rear delt fly, and offer nothing it already has")
         # The plan adapts: a focus muscle nothing trains gets a suggested lift, applied with one tap and undoable.
         check(await page.evaluate("Object.entries(MOVES).every(([m,list])=>list.every(x=>(musFor(x[0])||{p:[]}).p.includes(m)))"),
               "Every suggested move is mapped to the muscle it's suggested for")
