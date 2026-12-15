@@ -342,6 +342,13 @@ async def main():
         food = await page.evaluate(f"(window.__docs['days/{ago(0)}']||{{}}).food||[]")
         check(len(food) == 1 and food[0]["n"] == "Burrito" and "700" in await page.inner_text("#hero"),
               "Tapping a recent food logs it and updates the rings")
+        names = await page.evaluate("""(()=>{const keep=S.settings.presets;
+            S.settings.presets=[{n:'Oats',c:150,p:5},{n:'Bar',c:150,p:20},{n:'Burrito',c:700,p:40}];
+            const a=topFoods(S.dk).map(f=>f.n);
+            S.settings.presets=[{n:'Oats',c:150,p:5},{n:'Bar',c:150,p:20}];const b=topFoods(S.dk).map(f=>f.n);
+            S.settings.presets=keep;return [a,b]})()""")
+        check(names[0][:3] == ["Burrito", "Oats", "Bar"] and names[1][:3] == ["Oats", "Bar", "Burrito"],
+              "Saved quick-add foods come first on Today (the ones you log most lead), then foods you log often")
         check("sam finished push today" in (await page.inner_text("#app")).lower(), "Today shows that your friend trained")
 
         await page.evaluate("sessionStorage.setItem('mockest','1')")

@@ -36,16 +36,19 @@ function foodLog(d){
   return `<div id="flog"><div class="row between"><h3>Logged · ${food.length}</h3>${food.length>LOG_SHOW+1?`<button class="link" data-act="logall" aria-expanded="${open}">${open?'Show less':`Show all ${food.length}`}</button>`:''}</div>`
     +`<ul class="list">${food.map((f,i)=>i>=from?row(f,i):'').join('')}</ul></div>`;
 }
-// The foods you log most, with the ones you usually eat around this time of day first. Quick-add foods fill any gaps.
-// Only earlier days count, so the buttons don't move while you're logging.
+// The six food buttons on Today. Once you've saved your own quick-add list, those foods always come first (the ones you
+// log most, and around this time of day, lead) and foods you log often fill any spots left. Until then the starter
+// foods only fill gaps after what you log. Only earlier days count, so the buttons don't move while you're logging.
 function topFoods(k,n=6){
-  const hr=new Date().getHours(),score=new Map();
+  const hr=new Date().getHours(),score=new Map(),key=f=>f.n+'|'+(+f.c||0)+'|'+(+f.p||0);
   for(let i=1;i<=30;i++)for(const f of (S.days[addDays(k,-i)]||{}).food||[]){
-    const key=f.n+'|'+f.c+'|'+f.p,gap=f.h==null?99:Math.abs(f.h-hr),near=Math.min(gap,24-gap)<=3;
-    const e=score.get(key)||{f:{n:f.n,c:f.c,p:f.p},s:0};e.s+=(near?3:1)*(i<=7?2:1);score.set(key,e)}
-  const out=[...score.values()].sort((x,y)=>y.s-x.s||x.f.n.localeCompare(y.f.n)).map(e=>e.f);
-  for(const p of presets()){if(out.length>=n)break;const x={n:p.n,c:+p.c||0,p:+p.p||0};if(!out.some(o=>sameFood(o,x)))out.push(x)}
-  return out.slice(0,n);
+    const gap=f.h==null?99:Math.abs(f.h-hr),near=Math.min(gap,24-gap)<=3;
+    const e=score.get(key(f))||{f:{n:f.n,c:f.c,p:f.p},s:0};e.s+=(near?3:1)*(i<=7?2:1);score.set(key(f),e)}
+  const logged=[...score.values()].sort((x,y)=>y.s-x.s||x.f.n.localeCompare(y.f.n)).map(e=>e.f);
+  const quick=presets().map((p,i)=>({f:{n:p.n,c:+p.c||0,p:+p.p||0},s:(score.get(key(p))||{}).s||0,i}));
+  if(Array.isArray(cfg().presets))quick.sort((x,y)=>y.s-x.s||x.i-y.i);
+  const first=Array.isArray(cfg().presets)?quick.map(e=>e.f):logged,rest=first===logged?quick.map(e=>e.f):logged;
+  return first.concat(rest.filter(f=>!first.some(o=>sameFood(o,f)))).slice(0,n);
 }
 // Where each kind of food button gets its list. The click handler and refreshFood both read from here.
 const FOOD_SRC={preset:()=>presets(),recent:()=>recentFoods(S.dk),quick:()=>topFoods(S.dk)};
