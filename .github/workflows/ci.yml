@@ -78,6 +78,9 @@ jobs:
         run: pip install -q playwright==1.65.3
       - name: Sign-in, save, import, reload, all tabs
         run: python3 tests/smoke.py
+      - name: Coaching logic scenarios (targets, stalls, back-offs)
+        if: ${{ !cancelled() }}
+        run: python3 tests/logic.py
 
   # Path labels (app, database, ci, docs) from the files a PR changes. This replaced a separate
   # pull_request_target workflow that GitHub stopped starting. Not part of the merge gate.

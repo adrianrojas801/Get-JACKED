@@ -42,7 +42,7 @@ function liftsMoved(from,to){
   const up=[],stuck=[];
   for(const n of liftNames()){const hist=liftHistory(n,to),last=hist[hist.length-1];if(!last||last.date<addDays(to,-21))continue;
     const top=bestOf(hist);
-    if(hist.length>1&&top.date>from)up.push(`${n} ${top.top}`);else if(stallOf(hist))stuck.push(n)}
+    if(hist.length>1&&top.date>from)up.push(`${n} ${top.top}`);else if(stallOf(n,to))stuck.push(n)}
   return {up,stuck};
 }
 const lastWeek=()=>addDays(weekStart(today()),-7);
@@ -117,10 +117,10 @@ function viewProgress(){
   h+=`<div class="card"><h2>Lifts</h2>`;
   if(!names.length)h+=`<p class="muted">Your lifts show up here once you log sets.</p>`;
   else{if(!S.lift||!names.includes(S.lift))S.lift=names.includes('Smith bench press')?'Smith bench press':names[0];
-    const sess=liftHistory(S.lift),bw=sess.length&&sess[0].bw,st=stallOf(sess);
+    const sess=liftHistory(S.lift),bw=sess.length&&sess[0].bw,st=stallOf(S.lift);
     h+=`<select id="liftsel">${names.map(n=>`<option ${n===S.lift?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
     if(isLegacy()&&LIFT_GOALS[S.lift])h+=`<div class="muted" style="margin-top:6px">${LIFT_GOALS[S.lift]}</div>`;
-    if(st)h+=`<p class="warn" style="margin:8px 0 0">No new best since ${short(st.since)}. Go 10% lighter and build back up, or swap it.</p>`;
+    if(st)h+=`<p class="warn" style="margin:8px 0 0">No progress since ${short(st.since)}. Next time is about 10% lighter, then you build back up.</p>`;
     h+=chart([{pts:sess.map((x,i)=>[i,x.v]),color:'var(--accent)'}],{xl:sess.length>1?[short(sess[0].date),short(sess[sess.length-1].date)]:null});
     h+=`<div class="muted">${bw?'Most reps in a set, each session.':'Estimated 1-rep max, best set each session.'}</div><table class="simple" style="margin-top:6px"><tr><th>Date</th><th>Best set</th><th>${bw?'Reps':'Est. 1RM'}</th></tr>${sess.slice(-8).reverse().map(x=>`<tr><td>${short(x.date)}</td><td>${x.top}</td><td>${Math.round(x.v)}</td></tr>`).join('')}</table>`}
   h+=`</div>`;
@@ -223,9 +223,10 @@ function suggestions(){
     else if(MOVES[m]&&active.length){const mv=MOVES[m].find(x=>!planHas(x[0]))||MOVES[m][0],k=active.slice().sort((a,b)=>dayOf(a).ex.length-dayOf(b).ex.length)[0];
       add({id:'add:'+m,text:`Add ${mv[0]} (3 × ${mv[1]}) to ${titleOf(k)}`,why:`${MUS_NAME[m]} is a focus, but nothing in your plan trains it directly.`,apply:s=>{s.program.days[k].ex.push({n:mv[0],s:3,r:mv[1],rest:mv[2]})}})}}
   for(const n of new Set(active.flatMap(k=>dayOf(k).ex.map(e=>e.n)))){
-    const st=stallOf(liftHistory(n)),mm=musFor(n);if(!st||!mm||daysBetween(st.since,today())<28)continue;
+    // Stuck now, and no new best in 6+ weeks: the back-off didn't get it going, so a similar move might.
+    const st=stallOf(n),mm=musFor(n);if(!st||!mm||daysBetween(st.best,today())<42)continue;
     const alt=(MOVES[mm.p[0]]||[]).find(x=>!planHas(x[0]));if(!alt)continue;
-    add({id:'swap:'+n,text:`Swap ${n} for ${alt[0]}`,why:`No new best since ${short(st.since)}, even after backing off. A similar move often gets it going again.`,
+    add({id:'swap:'+n,text:`Swap ${n} for ${alt[0]}`,why:`No new best since ${short(st.best)}, and no progress since ${short(st.since)}. A similar move often gets it going again.`,
       apply:s=>{for(const d of Object.values(s.program.days))for(const e of d.ex)if(e.n===n){e.n=alt[0];delete e.note;delete e.inc}}})}
   return out.slice(0,4);
 }

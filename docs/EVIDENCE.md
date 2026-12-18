@@ -2,7 +2,7 @@
 
 Every rule the app coaches with is listed here with what backs it. **Research** means a published study or meta-analysis says so. **Practice** means it is common coaching practice that fits the research but hasn't been tested as a rule itself. When you change or add a rule, update this file, and say which of the two it is.
 
-Checked: November 2026.
+Checked: December 2026.
 
 ## Training
 
@@ -13,9 +13,10 @@ Checked: November 2026.
 | Take most sets to 0–2 reps short of failure; isolation moves can go to failure. | Research | Robinson et al. 2024, *Sports Med* ([doi](https://doi.org/10.1007/s40279-024-02069-2)): growth improves as sets end closer to failure |
 | Rep ranges from 6 to 20 all build muscle when sets are hard. | Research | Schoenfeld et al. 2017, *J Strength Cond Res* ([PubMed](https://pubmed.ncbi.nlm.nih.gov/28834797/)): similar growth across loads; heavier loads are better for max strength |
 | Rest at least 90 seconds on isolation moves and 2–3 minutes on compounds. | Research for "over a minute"; practice for 2–3 minutes | Singer et al. 2024, *Front Sports Act Living* ([doi](https://doi.org/10.3389/fspor.2024.1429789)): a small benefit to resting over 60 s, none detected past 90 s. Longer rests on heavy compounds keep the weight on the bar. |
-| Double progression: add a rep until every set is at the top of the range, then add weight (`targetFor`). | Research | Plotkin et al. 2022, *PeerJ* ([PubMed](https://pubmed.ncbi.nlm.nih.gov/36199287/)): progressing reps or load both work |
+| Double progression: add a rep until every planned set is at the top of the range, then add weight (`targetFor`). Extra sets after the planned ones (a drop set) don't block the jump. | Research | Plotkin et al. 2022, *PeerJ* ([PubMed](https://pubmed.ncbi.nlm.nih.gov/36199287/)): adding load or adding reps gave similar growth and strength in trained lifters |
+| Progress counts reps as well as weight (`stallOf`): more weight, more total reps at the same weight, or a new best estimated 1-rep max. | Research for counting reps; Practice for the exact test | Follows from Plotkin et al. 2022: if adding reps is progression, a lift gaining reps on its later sets isn't stalled. Comparing reps at a fixed weight also avoids the 1-rep-max formula, which is least accurate above about 10 reps (Reynolds et al. 2006, *J Strength Cond Res*). |
 | No scheduled deloads. | Research (one trial) | Coleman et al. 2024, *PeerJ* ([PubMed](https://pubmed.ncbi.nlm.nih.gov/38274324/)): a week off mid-program gave no extra growth and slightly less strength |
-| A stall is 3+ sessions and 2+ weeks without a new best; back off about 10% and build back up (`stallOf`). | Practice | No direct trial. The definition and the 10% are conventions. |
+| A stall is 3+ sessions over 2+ weeks without progress; back off about 10% once, in whole jumps, and build back up from there (`stallOf`, `backoffFor`). A session about 8%+ lighter starts the count over. Light moves where one jump is more than 20% keep their weight. | Practice | No direct trial. The definition, the 10% and the 20% limit are conventions. The back-off is applied once so targets don't keep dropping. |
 | Warm-ups on heavy lifts (`warmupFor`): one set at about 70% × 5 of the first work set. Warm-ups aren't logged. | Practice | A short specific warm-up is a common coaching convention. Research on how much specific warm-up sets help strength performance is mixed, so one set is a practical choice (the owner's preference), not a tested rule. |
 | Rest after the warm-up set (`WARM_REST`): about 90 s before the first work set. | Practice | Common coaching advice: a warm-up set is light, so a short rest is enough, and a long one lets you cool down. Not a tested rule. |
 | Off days: lighter weights on a bad day still build muscle when sets stay hard, so "Lighter weight" keeps the reps and effort and only takes weight off. | Research | Schoenfeld et al. 2017, *J Strength Cond Res* ([PubMed](https://pubmed.ncbi.nlm.nih.gov/28834797/)): growth was similar across a wide range of loads when sets were hard |
@@ -23,7 +24,7 @@ Checked: November 2026.
 | The off-day trigger (first 2 sets 2+ reps short), about 10% off in whole jumps, only on lifts with 2:00+ rest, and next targets aiming from the last normal session. | Practice | Conventions, not tested rules. Isolation lifts keep their weight because 10% is less than the smallest jump. |
 | A lift done later in a workout, after another lift for the same muscle, completes fewer reps, so a dip there after extra earlier work isn't treated as going backwards (`markTired`, `w.tired`). | Research | Simão et al. 2012, *Sports Med* ([PubMed](https://pubmed.ncbi.nlm.nih.gov/22292516/)): exercises done later in a session complete fewer repetitions |
 | When that applies: the lift comes in under target and an earlier lift today for the same main muscle went 2+ reps over its target (extra sets count); the session is skipped for the next target and the stall check, at most once in a row. | Practice | The 2-rep threshold and once-in-a-row limit are conventions, so a real slide still shows up the next session |
-| Weight jumps: 10 lbs on Smith lifts, 5 lbs elsewhere, editable per exercise (`jumpFor`). | Practice | Set by the equipment, not by research |
+| Weight jumps: 10 lbs on Smith lifts, 5 lbs elsewhere, editable per exercise (`jumpFor`). A bodyweight lift at the top of its range adds its first jump as weight (`BW+5`). | Practice | Set by the equipment, not by research |
 | Estimated 1-rep max uses the Epley formula (`e1rm`). | Practice | A standard estimate. It is less accurate above about 10 reps, so use it for trends, not as a true max. |
 | Generated programs train each muscle about twice a week. | Research | Pelland et al. 2025: once weekly sets are equal, frequency adds little for growth, so the split is chosen for schedule and recovery |
 | People lifting under a year get at most 3 sets per exercise and 7 exercises a day. | Practice | Follows from the diminishing returns above |

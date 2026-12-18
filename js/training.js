@@ -7,18 +7,28 @@
 // otherwise 10 lbs on the Smith (a 5 on each side) and 5 lbs on everything else.
 const jumpFor=ex=>num(ex.inc)>0?num(ex.inc):(/smith/i.test(ex.n)?10:5);
 const repRange=ex=>{const m=String(ex.r||'').match(/(\d+)\D+(\d+)/);return m?[+m[1],+m[2]]:[8,12]};
+// The planned sets of the last session: extra sets after them (a drop set, a burnout) don't decide whether you go up.
+const planned=(last,ex)=>last.sets.slice(0,Math.max(1,num(ex.s)||last.sets.length));
+// After a stall: about 10% lighter, in whole jumps so the weight exists (a plate a side on the Smith, a pin on a stack).
+// null when the smallest jump would take off more than 20% (a light cable or dumbbell move): then the weight stays.
+function backoffW(top,ex){const j=jumpFor(ex),w=top-Math.max(1,Math.round(top*0.1/j))*j;return w>0&&w>=top*0.8?w:null}
+// The back-off applies once, while you're still at the weight you got stuck on. After it, progress counts from the
+// lighter weight (stallOf starts over), so targets build back up instead of dropping 10% again every session.
+const backoffFor=(last,ex,stall)=>{if(!last||!stall)return null;const top=Math.max(...last.sets.map(s=>num(s.w)||0));return top>0&&top>=stall.w*0.95?backoffW(top,ex):null};
 // What to aim for today, one {w,r} per set, or null with no history.
-//  - hit the top of the range on every set last time: add the jump and start again at the bottom of the range
-//  - stalled: about 10% off, top of the range
+//  - hit the top of the range on every planned set last time: add the jump and start again at the bottom of the range
+//    (a bodyweight lift adds its first weight: {add:true} means pounds on top of bodyweight)
+//  - stalled: about 10% off (backoffFor), top of the range
 //  - otherwise: same weight, one more rep on the first set that isn't at the top yet
 function targetFor(last,ex,stall){
   if(!last)return null;
   const [lo,hi]=repRange(ex),n=ex.sets?ex.sets.length:ex.s;
   const base=Array.from({length:n},(_,j)=>last.sets[Math.min(j,last.sets.length-1)]);
-  const top=Math.max(...last.sets.map(s=>num(s.w)||0));
-  const all=last.sets.length>=ex.s&&last.sets.every(s=>num(s.r)>=hi);
-  if(all)return base.map(()=>({w:top+jumpFor(ex),r:lo}));
-  if(stall&&top>0)return base.map(()=>({w:Math.round(top*0.9/5)*5,r:hi}));
+  const top=Math.max(...last.sets.map(s=>num(s.w)||0)),plan=planned(last,ex);
+  const all=plan.length>=ex.s&&plan.every(s=>num(s.r)>=hi);
+  if(all)return base.map(()=>top>0?{w:top+jumpFor(ex),r:lo}:{w:jumpFor(ex),r:lo,add:true});
+  const bo=backoffFor(last,ex,stall);
+  if(bo!=null)return base.map(()=>({w:bo,r:hi}));
   let bumped=false;
   return base.map(s=>{let r=num(s.r);if(!bumped&&r<hi){r++;bumped=true}return {w:num(s.w)||0,r}});
 }
@@ -37,15 +47,19 @@ function platesText(ex,w){
   if(bar&&t===bar)return `Just the ${bar} lb bar`;
   const p=platesFor(t,bar);return p?(bar?`${bar} lb bar + `:'')+plateList(p)+' each side':'';
 }
-const targetText=t=>{const same=t.every(x=>x.w===t[0].w);return same?`${t[0].w||'BW'} × ${t.map(x=>x.r).join(', ')}`:t.map(x=>`${x.w||'BW'}×${x.r}`).join(' · ')};
+// Lifts done with bodyweight, where a number in the weight field is weight added on top (a dumbbell between the feet).
+const bwLift=n=>/\b(dips?|pull-?ups?|chin-?ups?|push-?ups?)\b/i.test(String(n||''));
+const wText=(x,n)=>x.add||(x.w>0&&bwLift(n))?`BW+${x.w}`:(x.w||'BW');
+const targetText=(t,n)=>{const same=t.every(x=>x.w===t[0].w);return same?`${wText(t[0],n)} × ${t.map(x=>x.r).join(', ')}`:t.map(x=>`${wText(x,n)}×${x.r}`).join(' · ')};
 // The short reason next to today's target: "+1 rep", "+10 lbs", or a back-off after a stall. First time: what to pick.
 // The target line already shows the numbers, so this stays a few words.
 function hint(last,ex,stall){
   if(!last)return `First time: a weight you can do for ${ex.r.split('-')[0]} reps with 1–2 left.`;
-  const hi=+ex.r.split('-')[1],top=Math.max(...last.sets.map(s=>num(s.w)||0));
-  const all=last.sets.length>=ex.s&&last.sets.every(s=>num(s.r)>=hi);
-  if(stall&&!all&&top>0)return `<span class="warn">No new best since ${short(stall.since)}: 10% lighter, then build back up.</span>`;
-  if(all)return top>0?`<span class="good">+${jumpFor(ex)} lbs</span>`:`<span class="good">Top of the range: add weight</span>`;
+  const hi=repRange(ex)[1],top=Math.max(...last.sets.map(s=>num(s.w)||0)),plan=planned(last,ex);
+  const all=plan.length>=ex.s&&plan.every(s=>num(s.r)>=hi);
+  if(all)return top>0?`<span class="good">+${jumpFor(ex)} lbs</span>`:`<span class="good">Top of the range: add ${jumpFor(ex)} lbs</span>`;
+  if(stall){if(backoffFor(last,ex,stall)!=null)return `<span class="warn">No progress since ${short(stall.since)}: about 10% lighter, then build back up.</span>`;
+    if(top>=stall.w*0.95)return `<span class="warn">No progress since ${short(stall.since)}: beat one set by a rep, or swap it.</span>`}
   return '+1 rep';
 }
 // ---------- lift stats (shared by the workout hints, finish summary, Progress and records) ----------
@@ -70,13 +84,37 @@ function liftHistory(name,upTo,excludeId){
 }
 const bestOf=hist=>hist.reduce((m,x)=>!m||x.v>m.v?x:m,null);
 const daysBetween=(a,b)=>Math.round((parseKey(b)-parseKey(a))/864e5);
-// A stall is 3+ sessions and 2+ weeks without beating the best. Returns {n,since} or null.
-// Off days and sessions tired from earlier work don't count toward a stall.
-function stallOf(hist){
-  hist=hist.filter(x=>!x.skip);
-  const top=bestOf(hist);if(!top)return null;
-  const after=hist.filter(x=>x.date>top.date);
-  return after.length>=3&&daysBetween(top.date,after[after.length-1].date)>=14?{n:after.length,since:top.date}:null;
+// Each session of a lift, oldest first, for the stall check: the top weight W, the reps of every set done at W (in
+// order), the best set's e1rm v, and skip (an off day, or tired from earlier work).
+function liftSessions(name,upTo,excludeId){
+  const out=[];
+  for(const [id,w] of Object.entries(S.workouts)){
+    if(!w||id===excludeId||(upTo&&w.date>upTo))continue;
+    const sets=[];for(const e of w.ex||[])if(sameLift(e.n,name))sets.push(...setsDone(e));if(!sets.length)continue;
+    const W=Math.max(...sets.map(s=>num(s.w)||0)),reps=sets.filter(s=>(num(s.w)||0)===W).map(s=>num(s.r));
+    out.push({id,date:w.date,up:w.updated||0,W,reps,v:Math.max(...sets.map(s=>num(s.w)>0?e1rm(num(s.w),num(s.r)):num(s.r))),skip:isOff(w)||tiredIn(w,name)});
+  }
+  return out.sort((a,b)=>a.date.localeCompare(b.date)||a.up-b.up);
+}
+// Progress, the double-progression way (adding reps and adding weight both count): a session moves the lift forward
+// when it uses more weight than the last session that moved it, or the same weight for more total reps over the same
+// number of sets, or sets a new best estimated 1-rep max. A session about 8%+ lighter is a deliberate back-off and the
+// count starts over from it. A stall is 3+ sessions over 2+ weeks without progress. Off days and sessions tired from
+// earlier work are left out. Returns {n, since (the last session that moved it), w (its weight), best} or null.
+function stallOf(name,upTo,excludeId){
+  const ss=liftSessions(name,upTo,excludeId).filter(x=>!x.skip);if(!ss.length)return null;
+  const sum=(r,k)=>r.slice(0,k).reduce((a,b)=>a+b,0);
+  let ref=ss[0],best=ss[0],after=[];
+  for(const s of ss.slice(1)){
+    const k=Math.min(s.reps.length,ref.reps.length),record=s.v>best.v+0.01;if(s.v>best.v)best=s;
+    if(record||s.W>ref.W||(s.W===ref.W&&sum(s.reps,k)>sum(ref.reps,k))||(ref.W>0&&s.W<=ref.W*0.92)){ref=s;after=[]}
+    else after.push(s);
+  }
+  if(after.length<3||daysBetween(ref.date,after[after.length-1].date)<14)return null;
+  // Every planned set at the top of the range last time means the next step is more weight, not a stall.
+  const pe=progEx(name),last=ss[ss.length-1];
+  if(pe){const hi=repRange(pe)[1],k=Math.max(1,num(pe.s)||3);if(last.reps.length>=k&&last.reps.slice(0,k).every(r=>r>=hi))return null}
+  return {n:after.length,since:ref.date,w:ref.W,best:best.date};
 }
 // One entry per lift (names that differ only in capitals or spaces count once), spelled as most recently logged.
 const liftNames=()=>{const m=new Map();for(const w of Object.values(S.workouts).filter(Boolean).sort((a,b)=>b.date.localeCompare(a.date)))
