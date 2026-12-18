@@ -180,26 +180,27 @@ function plannedSets(){
     for(const e of d.ex){const mm=musFor(e.n);if(!mm)continue;mm.p.forEach(m=>{out[m]=(out[m]||0)+e.s});mm.s.forEach(m=>{out[m]=(out[m]||0)+e.s*0.5})}}
   return out;
 }
-// Planet Fitness friendly moves for each muscle: [name, rep range, rest]. The first is what gets added when nothing
-// trains the muscle; the rest are what a stalled lift can be swapped for.
+// Planet Fitness friendly moves for each muscle: [name, rep range, rest in seconds]. The first is what gets added when
+// nothing trains the muscle; the rest are what a stalled lift can be swapped for. Rest follows the app's rule: at least
+// 90 s on isolation moves, 2–3 min on compounds (tests/logic.py checks it).
 const MOVES={
   uchest:[['Incline DB press','8-12',120],['Low-to-high cable fly','12-15',90],['Incline Smith press','6-10',150]],
   chest:[['Chest press machine','8-12',120],['Pec deck','10-15',90],['Cable fly','12-15',90]],
   fdelt:[['Seated DB shoulder press','8-12',120],['Smith shoulder press','6-10',150]],
-  sdelt:[['Cable lateral raise','12-20',60],['DB lateral raise','12-20',60],['Machine lateral raise','12-20',60]],
-  rdelt:[['Reverse pec deck','12-20',60],['Face pull','12-20',60],['Cable rear delt fly','12-20',60]],
-  biceps:[['Cable curl','10-15',60],['DB incline curl','10-12',60],['Preacher curl machine','10-12',60]],
-  triceps:[['Triceps pushdown','10-15',60],['Overhead cable triceps extension','10-15',60]],
-  forearms:[['Wrist curl','12-20',60],['Reverse curl','10-15',60]],
+  sdelt:[['Cable lateral raise','12-20',90],['DB lateral raise','12-20',90],['Machine lateral raise','12-20',90]],
+  rdelt:[['Reverse pec deck','12-20',90],['Face pull','12-20',90],['Cable rear delt fly','12-20',90]],
+  biceps:[['Cable curl','10-15',90],['DB incline curl','10-12',90],['Preacher curl machine','10-12',90]],
+  triceps:[['Triceps pushdown','10-15',90],['Overhead cable triceps extension','10-15',90]],
+  forearms:[['Wrist curl','12-20',90],['Reverse curl','10-15',90]],
   lats:[['Lat pulldown','8-12',120],['Neutral-grip lat pulldown','8-12',120],['Straight-arm pulldown','12-15',90]],
   uback:[['Seated cable row','8-12',120],['Machine row','8-12',120]],
   traps:[['DB shrug','10-15',90]],lback:[['Back extension','10-15',90]],
-  abs:[['Cable crunch','10-15',60],['Hanging knee raise','10-15',60]],obliques:[['Cable woodchop','12-15',60]],
+  abs:[['Cable crunch','10-15',90],['Hanging knee raise','10-15',90]],obliques:[['Cable woodchop','12-15',90]],
   glutes:[['Smith hip thrust','8-12',150],['Cable glute pull-through','12-15',90]],
   quads:[['Leg extension','10-15',90],['Hack squat','8-12',150],['Leg press','10-15',150]],
   hams:[['Seated leg curl','10-15',90],['Lying leg curl','10-15',90]],
-  calves:[['Standing calf raise','10-15',60],['Seated calf raise','12-20',60]],
-  adductors:[['Hip adduction machine','12-20',60]],abductors:[['Hip abduction machine','12-20',60]]};
+  calves:[['Standing calf raise','10-15',90],['Seated calf raise','12-20',90]],
+  adductors:[['Hip adduction machine','12-20',90]],abductors:[['Hip abduction machine','12-20',90]]};
 // Whether the program already has this lift or a close variant of it: "Cable rear delt fly" counts as already there when
 // the program has "Single-arm cable rear delt fly". Used so a suggestion never adds or swaps in a lift you already do.
 const LIFT_EXTRA=new Set(['single','one','arm','arms','unilateral','alternating','seated','standing']);
