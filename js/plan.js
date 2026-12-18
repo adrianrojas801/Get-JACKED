@@ -141,6 +141,7 @@ function viewAccount(){
 }
 function viewPlan(){
   if(S.redo)return viewIntake(true);
+  if(S.ask)return viewAsk();
   const t=T(),c=cfg();
   let h=suggestCard()+`<div class="card"><h2>Targets</h2><div class="grid2">
     <label class="f">Calories / day<input type="number" inputmode="numeric" data-set="cal" value="${t.cal}"></label>
