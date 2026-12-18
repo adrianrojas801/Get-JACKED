@@ -3,7 +3,7 @@
 // Loaded by index.html in a fixed order (see the <script> tags there). All files share one global scope.
 
 // ---------- events ----------
-$('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const same=S.tab===b.dataset.tab;S.tab=b.dataset.tab;S.swap=null;S.flash=null;S.redo=false;const y0=scrollY;render();
+$('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const same=S.tab===b.dataset.tab;S.tab=b.dataset.tab;S.swap=null;S.flash=null;S.redo=false;S.ask=false;const y0=scrollY;render();
   // Workout with an open exercise: stay where you were and glide to it, with no fade-in, so it doesn't feel like a new page.
   const c=S.tab==='workout'&&S.wp!=='rest'&&wLive(curWorkout())&&$('.exopen'),m=$('#app');m.classList.remove('enter');
   if(c){window.scrollTo(0,Math.min(y0,Math.max(0,document.documentElement.scrollHeight-innerHeight)));c.scrollIntoView({block:'start',behavior:'smooth'})}
@@ -80,6 +80,9 @@ app.addEventListener('click',e=>{
   else if(act==='planuse')applyPlan();
   else if(act==='planlater'){S.planLater=true;render()}
   else if(act==='redo'){S.redo=true;S.draft=null;render();glideTop()}
+  else if(act==='ask'){S.ask=true;S.redo=false;S.draft=null;render();glideTop()}
+  else if(act==='askx'){S.ask=false;S.draft=null;render()}
+  else if(act==='asksend'){submitAsk()}
   else if(act==='redox'){S.redo=false;S.draft=null;render()}
   else if(act==='pexmv'||act==='pexdel'||act==='pexadd'){const s=clone(cfg());const d=s.program&&s.program.days[ds.k];if(!d)return;S.openDay=ds.k;
     if(act==='pexmv'){const j=i+(+ds.v);if(j<0||j>=d.ex.length)return;[d.ex[i],d.ex[j]]=[d.ex[j],d.ex[i]]}

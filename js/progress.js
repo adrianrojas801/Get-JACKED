@@ -381,10 +381,43 @@ function genericFood(){
      '<li>Rice, potatoes, oats, bread and pasta are easy bulking carbs. Eat them around your workouts.</li>')+
     '<li>Use the quick-add list for foods you eat a lot. Edit the numbers so they match your portions.</li>';
 }
+// The open-ended questions for a custom program, shared by setup, Rebuild and Ask for a custom program.
+function customFields(){
+  const dr=S.draft||{};
+  const ta=(id,label,ph,rows=2)=>`<label class="f">${label}<textarea id="${id}" rows="${rows}" maxlength="3000" placeholder="${esc(ph)}">${esc(dr[id]??'')}</textarea></label>`;
+  return `<div class="intake-rest">
+      ${ta('in_routine','Your current routine','Each day: exercises, sets × reps and weight. Rough is fine, or paste from your notes.',5)}
+      ${ta('in_focus','What you want to improve','For example: bigger chest and arms, lose the gut, stronger legs')}
+      ${ta('in_injury','Injuries or anything that hurts','Leave blank if none')}
+      ${ta('in_when','Which days you can train, and for how long','For example: Mon–Fri after work, about an hour')}
+      ${ta('in_foods','Foods you eat a lot (optional)','For example: Chipotle bowl, eggs, protein shakes')}</div>`;
+}
+const CUSTOM_IDS=[['in_routine','routine'],['in_focus','focus'],['in_injury','injuries'],['in_when','when'],['in_foods','foods']];
+function customAnswers(){const ext={};for(const [id,k] of CUSTOM_IDS){const el=$('#'+id),v=el?el.value.trim():'';if(v)ext[k]=v.slice(0,3000)}return ext}
+// What the admin sees about the person next to their answers.
+function intakeSummary(p,cal,pro,goal){
+  const out={name:(ME.profile&&ME.profile.display_name)||''};if(!p)return Object.assign(out,{targets:`${cal} cal, ${pro} g protein`});
+  return Object.assign(out,{sex:p.sex,age:p.age,height:`${p.ft}'${p.inch||0}"`,weight:p.weight,goalWeight:goal,goal:GOALS[p.goal],activity:(ACT[p.act]||ACT.low)[0],days:p.days,experience:p.exp==='new'?'Less than a year':'A year or more',targets:`${cal} cal, ${pro} g protein`});
+}
+// Plan → Ask for a custom program: just the open-ended questions. Sends them without touching the program or targets.
+function viewAsk(){
+  return `<div class="card"><h2>Ask for a custom program</h2>
+    <p class="muted">These answers go to the app’s admin so a program can be written just for you. Your current program and targets stay as they are until you choose to switch. Only these answers are shared, never your logs.</p>
+    ${customFields()}<div class="err" id="in_err"></div>
+    <div class="row wrap" style="margin-top:10px"><button class="primary" data-act="asksend">Send</button><button data-act="askx">Cancel</button></div></div>`;
+}
+async function submitAsk(){
+  const ext=customAnswers(),err=$('#in_err');
+  if(!ext.routine&&!ext.focus){if(err)err.textContent='Fill in your current routine or what you want to improve.';return}
+  const c=cfg(),t=T(),s=clone(c);
+  s.intakePending=Object.assign(intakeSummary(c.profile,t.cal,t.pro,c.goal),ext);
+  putSettings(s);S.ask=false;S.draft=null;
+  const ok=await sendIntake();
+  S.flash=ok?'Sent. You’ll get a card here when your custom program is ready.':'Couldn’t send yet. Your answers are saved: tap Send now on your account page (your initial, top right).';render();glideTop();
+}
 function viewIntake(redo){
   const p=Object.assign({},cfg().profile||{});const dr=S.draft||{};
   const val=(id,k)=>esc(dr[id]!=null?dr[id]:(p[k]??''));
-  const ta=(id,label,ph,rows=2)=>`<label class="f">${label}<textarea id="${id}" rows="${rows}" maxlength="3000" placeholder="${esc(ph)}">${esc(dr[id]??'')}</textarea></label>`;
   const sel=(id,k,opts,def='')=>{const cur=dr[id]!=null?dr[id]:(p[k]??def);return `<select id="${id}">${opts.map(([v,l])=>`<option value="${v}" ${String(cur)===String(v)?'selected':''}>${esc(l)}</option>`).join('')}</select>`};
   return `<div class="card"><h2>${redo?'Rebuild your plan':'Let’s set up your plan'}</h2>
     <p class="muted">${redo?'This replaces your workout program and daily targets. Your logged workouts, food and weigh-ins stay.':'Answer a few questions and the app builds your workout program and daily targets for Planet Fitness. You can change any of it later under Plan.'}</p>
@@ -401,13 +434,8 @@ function viewIntake(redo){
       <label class="f">Days a week you can lift${sel('in_days','days',[[3,'3 days'],[4,'4 days'],[5,'5 days'],[6,'6 days']],4)}</label>
       <label class="f">How long you’ve been lifting${sel('in_exp','exp',[['new','Less than a year'],['exp','A year or more']],'new')}</label></div>
     <h3 style="margin:16px 0 4px">For a custom program</h3>
-    <p class="muted" style="margin:0 0 6px">${redo?'Optional. Fill these in to ask for a new custom program.':'You’ll start on a standard program right away. These answers go to the app’s admin so a program can be written just for you. Only these answers are shared, never your logs.'}</p>
-    <div class="intake-rest">
-      ${ta('in_routine','Your current routine','Each day: exercises, sets × reps and weight. Rough is fine, or paste from your notes.',5)}
-      ${ta('in_focus','What you want to improve','For example: bigger chest and arms, lose the gut, stronger legs')}
-      ${ta('in_injury','Injuries or anything that hurts','Leave blank if none')}
-      ${ta('in_when','Which days you can train, and for how long','For example: Mon–Fri after work, about an hour')}
-      ${ta('in_foods','Foods you eat a lot (optional)','For example: Chipotle bowl, eggs, protein shakes')}</div>
+    <p class="muted" style="margin:0 0 6px">${redo?'Optional. Fill these in to ask for a new custom program.':'Optional. You’ll start on a standard program right away. These answers go to the app’s admin so a program can be written just for you. Only these answers are shared, never your logs. You can also send them later from Plan.'}</p>
+    ${customFields()}
     <div class="err" id="in_err"></div>
     <div class="row wrap" style="margin-top:10px"><button class="primary" data-act="intake">${redo?'Rebuild my plan':'Build my plan'}</button>${redo?'<button data-act="redox">Cancel</button>':''}</div></div>`;
 }
@@ -421,10 +449,10 @@ function submitIntake(){
   Object.assign(s,{profile:p,program:buildProgram(p),cal:t.cal,pro:t.pro,goal:t.goal});if(!s.since)s.since=today();
   if(!Array.isArray(s.presets))s.presets=clone(STARTER_PRESETS);
   if(!Array.isArray(s.foodGroups))s.foodGroups=NEW_GROUPS.slice();
-  const ext={};for(const [id,k] of [['in_routine','routine'],['in_focus','focus'],['in_injury','injuries'],['in_when','when'],['in_foods','foods']]){const v=g(id).trim();if(v)ext[k]=v.slice(0,3000)}
+  const ext=customAnswers();
   if(ext.focus||!redo){const f=focusFrom(ext.focus);if(f.length||!Array.isArray(s.focus))s.focus=f}
   const share=!redo||Object.keys(ext).length>0;
-  if(share)s.intakePending=Object.assign({name:(ME.profile&&ME.profile.display_name)||'',sex:p.sex,age:p.age,height:`${p.ft}'${p.inch}"`,weight:p.weight,goalWeight:t.goal,goal:GOALS[p.goal],activity:ACT[p.act][0],days:p.days,experience:p.exp==='new'?'Less than a year':'A year or more',targets:`${t.cal} cal, ${t.pro} g protein`},ext);
+  if(share)s.intakePending=Object.assign(intakeSummary(p,t.cal,t.pro,t.goal),ext);
   delete s.swaps;putSettings(s);
   if(share)sendIntake();
   S.redo=false;S.draft=null;S.wp=null;S.flash=`Your plan is ready: ${fmt(t.cal)} calories and ${t.pro} g protein a day, ${p.days} lifting days a week. Change anything under Plan.`+(share?' Your answers were sent so a custom program can be written for you.':'');
@@ -441,6 +469,6 @@ function viewProgramEditor(){
         <div class="pnums"><label class="f">Sets<input type="number" inputmode="numeric" data-pd="${esc(k)}" data-pe="${i}" data-pf="s" value="${esc(e.s)}"></label><label class="f">Reps<input data-pd="${esc(k)}" data-pe="${i}" data-pf="r" value="${esc(e.r)}"></label><label class="f">Rest (sec)<input type="number" inputmode="numeric" data-pd="${esc(k)}" data-pe="${i}" data-pf="rest" value="${esc(e.rest)}"></label><label class="f">Jump (lbs)<input type="number" inputmode="decimal" step="2.5" data-pd="${esc(k)}" data-pe="${i}" data-pf="inc" value="${esc(e.inc??'')}" placeholder="${jumpFor(e)}"></label></div></div>
         <div class="pbtns"><button class="small" data-act="pexmv" data-k="${esc(k)}" data-i="${i}" data-v="-1" ${i?'':'disabled'} aria-label="Move up">↑</button><button class="small" data-act="pexmv" data-k="${esc(k)}" data-i="${i}" data-v="1" ${i<d.ex.length-1?'':'disabled'} aria-label="Move down">↓</button><button class="small qx" data-act="pexdel" data-k="${esc(k)}" data-i="${i}" aria-label="Remove">✕</button></div></li>`).join('')}</ul>
       <div class="row wrap" style="margin-top:8px"><button class="small" data-act="pexadd" data-k="${esc(k)}">+ Exercise</button><button class="small" data-act="pdaydel" data-k="${esc(k)}">${S.delDay===k?'Tap again to remove this day':'Remove day'}</button></div></details>`}
-  h+=`<div class="row wrap" style="margin-top:10px"><button class="small" data-act="pdayadd">+ Add a day</button><button class="small" data-act="redo">Rebuild from questions</button></div></div>`;
+  h+=`<div class="row wrap" style="margin-top:10px"><button class="small" data-act="pdayadd">+ Add a day</button><button class="small" data-act="redo">Rebuild from questions</button><button class="small" data-act="ask">Ask for a custom program</button></div></div>`;
   return h;
 }

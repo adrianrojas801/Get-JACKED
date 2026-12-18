@@ -294,6 +294,28 @@ async def main():
         reqs = await page.evaluate("window.__reqs")
         check(len(reqs) == 1 and reqs[0]["answers"]["focus"] == "Upper chest and side delts" and "intakePending" not in await settings(page),
               "Send now delivers them from the account page")
+        # Later, from Plan: send just the custom questions without rebuilding anything.
+        await page.click("nav button[data-tab=plan]"); await idle(page, 300)
+        prog_before = json.dumps((await settings(page))["program"], sort_keys=True); cal_before = (await settings(page)).get("cal")
+        await page.click("button[data-act=ask]"); await idle(page, 200)
+        check(await page.locator("#in_routine").count() == 1 and await page.locator("#in_sex").count() == 0,
+              "Ask for a custom program shows only the custom questions")
+        await page.click("button[data-act=asksend]"); await idle(page, 200)
+        check("Fill in your current routine" in await page.inner_text("#in_err"), "Sending it empty asks for at least the routine or what to improve")
+        await page.fill("#in_routine", "PPL, 5 days"); await page.fill("#in_injury", "Left shoulder clicks")
+        await page.click("button[data-act=asksend]"); await idle(page, 400)
+        reqs = await page.evaluate("window.__reqs"); st = await settings(page)
+        a = reqs[0]["answers"] if reqs else {}
+        check(len(reqs) == 2 and a.get("routine") == "PPL, 5 days" and a.get("injuries") == "Left shoulder clicks" and a.get("age") == 23
+              and json.dumps(st["program"], sort_keys=True) == prog_before and st.get("cal") == cal_before and "intakePending" not in st
+              and "You’ll get a card here" in await page.inner_text("#app") and await page.locator("#in_routine").count() == 0,
+              "Send delivers the answers with the person's basics, and the program and targets stay the same")
+        await page.evaluate("window.__failInsert = true")
+        await page.click("button[data-act=ask]"); await idle(page, 200)
+        await page.fill("#in_focus", "Bigger arms"); await page.click("button[data-act=asksend]"); await idle(page, 400)
+        check("Couldn’t send yet" in await page.inner_text("#app") and (await settings(page)).get("intakePending", {}).get("focus") == "Bigger arms",
+              "If sending fails, it says so and keeps the answers for Send now")
+        await page.evaluate("window.__failInsert = false")
         await page.context.close()
 
         # ---- someone with a few weeks of history ----
