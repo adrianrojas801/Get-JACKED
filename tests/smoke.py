@@ -440,6 +440,24 @@ async def main():
               "Removing a food offers Undo")
         await page.click("#undo"); await idle(page, 300)
         check("test bar" in (await page.inner_text("#flog")).lower(), "Undo puts it back")
+        # Tap a logged food to fix its numbers or have half of it.
+        await page.click("#flog li:has-text('Test bar') button[data-act=fedit]"); await idle(page, 200)
+        check(await page.locator("#fe_c").input_value() == "200" and await page.locator("#fe_q").input_value() == "1", "Tapping a logged food opens it to edit, with its numbers filled in")
+        await page.fill("#fe_n", "Test bar (half)"); await page.fill("#fe_c", "180"); await page.fill("#fe_q", "0.5")
+        await page.click("button[data-act=fesave]"); await idle(page, 300)
+        tb = await page.evaluate("JSON.stringify((S.days[today()].food||[]).find(f=>f.n==='Test bar (half)')||null)")
+        log = await page.inner_text("#flog")
+        check('"c":180' in tb and '"q":0.5' in tb and "×0.5" in log and "90 cal · 10 g" in log and "Updated Test bar (half)" in await page.inner_text("#toast"),
+              "Saving an edit changes the name, calories and amount (halves work), and the totals follow")
+        await page.click("#undo"); await idle(page, 300)
+        check("Test bar (half)" not in await page.inner_text("#flog") and "Test bar" in await page.inner_text("#flog"), "Undo puts the food back as it was")
+        await page.click("#flog li:has-text('Test bar') button[data-act=fedit]"); await idle(page, 200)
+        await page.click("button[data-act=fex]"); await idle(page, 200)
+        check(await page.locator("#fe_n").count() == 0, "Cancel closes the editor without changing anything")
+        mg = await page.evaluate("""(()=>{const k=today(),keep=clone(S.days[k]);const d=clone(keep);d.food=[{n:'Egg',c:70,p:6,q:2},{n:'Eggs',c:70,p:6,q:1}];putDay(k,d);
+          S.fedit={k,i:1};S.dk=k;render();$('#fe_n').value='Egg';saveFoodEdit(k,1);const a=JSON.stringify(S.days[k].food);
+          S.fedit={k,i:0};render();$('#fe_q').value='0';saveFoodEdit(k,0);const b=S.days[k].food.length;putDay(k,keep);render();return [a,b]})()""")
+        check(mg[0] == '[{"n":"Egg","c":70,"p":6,"q":3}]' and mg[1] == 0, "An edit that matches another logged food merges them, and 0 removes it")
         # A long log shows the 3 most recent foods, with Show all for the rest.
         keepd = await page.evaluate("JSON.stringify(S.days[today()]||{})")
         await page.evaluate("(()=>{const d=clone(S.days[today()]||{date:today()});d.food=Array.from({length:8},(_,i)=>({n:'Food '+i,c:100,p:10,q:1}));putDay(today(),d);S.logOpen=null;render()})()"); await idle(page, 300)

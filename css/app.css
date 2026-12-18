@@ -115,6 +115,8 @@ body.sheeton{overflow:hidden}body.sheeton #timer{display:none}
 .list{list-style:none;margin:0;padding:0}
 .list li{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
 .list li:first-child{border-top:none}
+button.fline{background:none;border:none;box-shadow:none;padding:0;margin:0;text-align:left;font:inherit;color:inherit;text-transform:none;letter-spacing:normal;min-width:0}
+.list li.fedit{align-items:stretch}.fedit input{width:100%}.fe3{gap:8px;margin-top:8px;align-items:flex-end}.fe3 .f{flex:1;min-width:0;font-size:12px}
 .grow{flex:1;min-width:0}
 .check{display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer}
 .check input{width:22px;height:22px;flex:none;-webkit-appearance:none;appearance:none;padding:0;margin:0;border:2px solid var(--accent);border-radius:7px;background:var(--accent-soft);display:grid;place-content:center;cursor:pointer;box-shadow:none}
