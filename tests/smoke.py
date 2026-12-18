@@ -347,6 +347,12 @@ async def main():
             const a=topFoods(S.dk).map(f=>f.n);
             S.settings.presets=[{n:'Oats',c:150,p:5},{n:'Bar',c:150,p:20}];const b=topFoods(S.dk).map(f=>f.n);
             S.settings.presets=keep;return [a,b]})()""")
+        sets = await page.evaluate("""(()=>{const keep=S.settings.program;
+            S.settings.program={days:{pull:{t:'Pull',ex:[{n:'Single-arm seated row',s:3,r:'10-12',rest:90}]},
+              upper:{t:'Upper',ex:[{n:'Seated cable row',s:3,r:'10-12',rest:90},{n:'Single-arm seated row',s:2,r:'10-12',rest:90,note:'Optional'}]}},
+              order:['pull','upper'],sched:['pull','upper','rest','rest','rest','rest','rest']};
+            const r=[progEx('Single-arm seated row','upper').s,progEx('Seated cable row','pull').s];S.settings.program=keep;return r})()""")
+        check(sets == [3, 3], "A swap to a lift that's in the program twice takes the version with the most sets")
         check(names[0][:3] == ["Burrito", "Oats", "Bar"] and names[1][:3] == ["Oats", "Bar", "Burrito"],
               "Saved quick-add foods come first on Today (the ones you log most lead), then foods you log often")
         check("sam finished push today" in (await page.inner_text("#app")).lower(), "Today shows that your friend trained")
