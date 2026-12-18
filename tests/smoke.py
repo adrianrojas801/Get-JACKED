@@ -719,6 +719,13 @@ async def main():
         await idle(page, 400)
         check(await page.locator("button[data-v=friends].on").count() == 1, "Swiping in the empty space below the cards also changes section")
         await page.click("button[data-act=psec][data-v=lifts]"); await idle(page, 300)
+        await page.select_option("#liftsel", "Lat pulldown"); await idle(page, 200)
+        await page.click("button[data-act=lview][data-v=reps]"); await idle(page, 300)
+        card = await page.inner_text(".card:has(#liftsel)")
+        check("Total reps at your working weight" in card and "125" in card and "10 ·" in card and await page.locator(".card:has(#liftsel) svg text", has_text="lbs").count() >= 1,
+              "The lift chart can show reps at the working weight, with every set at that weight listed")
+        await page.click("button[data-act=lview][data-v=e1]"); await idle(page, 200)
+        check("Estimated 1-rep max" in await page.inner_text(".card:has(#liftsel)"), "Est. 1RM switches the chart back")
         check("sets per muscle" in app and "lats" in app, "Lifts shows weekly sets per muscle")
         check(await page.locator("#firststeps").count() == 0, "Someone who has done the basics never sees the checklist")
         await page.click("svg.mfig-xl path[data-mus=lats]"); await idle(page, 200)
