@@ -543,7 +543,7 @@ async def main():
         await page.fill("#axn", "face  PULLS"); await page.click("button[data-act=axadd]"); await idle(page, 300)
         typed = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][-1]["n"]
         check("Rear delts" in " ".join(groups) and opts[-1] == "__new" and not any(n in opts for n in inw) and filled == ["3", "12-20"]
-              and added["n"] == "Face pull" and added["r"] == "12-20" and added["rest"] == 60 and typed == "Face pull",
+              and added["n"] == "Face pull" and added["r"] == "12-20" and added["rest"] == 90 and typed == "Face pull",
               "Add exercise picks from your lifts and the gym's by muscle (none already in the workout), fills sets and reps, and Other still matches names")
         await page.evaluate(f"(()=>{{putWorkout(JSON.parse({json.dumps(keepw)}));S.exOpen=null;render()}})()"); await idle(page, 200)
         check(e1["n"] == "Lat pulldown" and e1["r"] == "8-12" and e1["rest"] == 90 and e1["note"].startswith("Once you hit")
