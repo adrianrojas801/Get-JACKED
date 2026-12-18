@@ -118,6 +118,12 @@ async def main():
             return tgt('Dips')""")
         check(r["stall"] is None, "Every planned set at the top of the range isn't a stall: the next step is more weight")
 
+        # ---- rest defaults ----
+        r = await run("return Object.values(MOVES).flat().filter(([n,,rest])=>rest<90).map(x=>x[0])")
+        check(r == [], "Every move the app adds or swaps in rests at least 90 seconds")
+        r = await run("return [3,4,5,6].flatMap(d=>Object.values(buildProgram({days:d,exp:'exp'}).days).flatMap(x=>x.ex)).filter(e=>!e.ss&&e.rest<90).map(e=>e.n)")
+        check(r == [], "Every generated program gives at least 90 seconds of rest outside supersets")
+
         # ---- bodyweight trend and calorie advice ----
         tr = lambda js: run(js + ";const t=weightTrend(today());return {ch:t.ch,ok:t.ok,adj:t.adj,text:t.text}")
         r = await tr("S.settings.profile={goal:'bulk'};delete S.settings.calAdj;delete S.settings.calAdjOn;set_weights(0.35)")
