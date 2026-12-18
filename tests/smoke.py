@@ -680,6 +680,8 @@ async def main():
         await page.click("button[data-act=psec][data-v=lifts]"); await idle(page, 300)
         app = (await page.inner_text("#app")).lower()
         check("records" in app and "lifts this week" in app and "125×10" in app, "Lifts shows records and this week's lifts")
+        rows = await page.evaluate("""[...document.querySelectorAll('.lwlist li')].map(l=>[l.querySelector('.grow').textContent,(l.querySelector('.lwset')||{}).textContent||''])""")
+        check(["Lat pulldown", "125×10"] in rows, "This week's new bests list one lift per row, with the best set on the right")
         hswipe = """(dx) => { const el = document.querySelector('.seg'); const mk = (type, x) => new TouchEvent(type, {bubbles: true, cancelable: true,
             touches: type === 'touchend' ? [] : [new Touch({identifier: 1, target: el, clientX: x, clientY: 200})],
             changedTouches: [new Touch({identifier: 1, target: el, clientX: x, clientY: 200})]});
