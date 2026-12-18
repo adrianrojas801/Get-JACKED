@@ -124,8 +124,12 @@ function template(prog){const d=dayOf(prog);return d?d.ex.map((e,i)=>({n:e.n||'E
 function getWorkout(date,prog){
   const id=wid(date,prog);if(S.workouts[id])return clone(S.workouts[id]);
   const tr=(cfg().trades||{})[id]||[];
-  return {date,prog,title:titleOf(prog),note:'',done:false,ex:template(prog).map(e=>{const t=tr.find(x=>sameLift(x.from,e.n)),o=t?t.to:e,sets=Math.max(1,num(o.s)||e.s);
-    const x={n:o.n,s:sets,r:o.r||e.r,rest:num(o.rest)||e.rest,ss:e.ss||'',note:o.note||'',ti:e.i,sets:Array.from({length:sets},()=>({w:'',r:'',d:false}))};if(t&&num(o.inc)>0)x.inc=num(o.inc);return x})};
+  const off=[];
+  const w={date,prog,title:titleOf(prog),note:'',done:false,ex:template(prog).map(e=>{const t=tr.find(x=>sameLift(x.from,e.n)),o=t?t.to:e,sets=Math.max(1,num(o.s)||e.s);
+    const x={n:o.n,s:sets,r:o.r||e.r,rest:num(o.rest)||e.rest,ss:e.ss||'',note:o.note||'',ti:e.i,sets:Array.from({length:sets},()=>({w:'',r:'',d:false}))};if(t&&num(o.inc)>0)x.inc=num(o.inc);if(t&&e.ss)off.push(e.ss);return x})};
+  // A traded-in lift wasn't paired for that slot's superset, so the group starts off for the day.
+  if(off.length)w.ssOff=[...new Set(off)];
+  return w;
 }
 function putWorkout(w,delay=0){w.updated=Date.now();if(typeof markTired==='function')markTired(w);const id=wid(w.date,w.prog);S.workouts[id]=w;save('workouts/'+id,w,delay)}
 function curWorkout(){return getWorkout(S.wd,S.wp)}

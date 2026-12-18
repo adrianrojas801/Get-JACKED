@@ -364,6 +364,8 @@ function calButton(adj){
   if(cfg().calAdj===weekStart(today()))return '<div class="muted">Calorie target changed this week ✓ Give it a week before changing it again.</div>';
   return `<button class="small" data-act="adjcal" data-v="${adj}">${adj>0?'Raise':'Lower'} target to ${fmt(T().cal+adj)}</button>`;
 }
+// A program day's superset letters that only one exercise still has are removed, and that exercise rests at least 1:30.
+function soloSS(ex){for(const e of ex)if(e.ss&&ex.filter(x=>x.ss===e.ss).length<2){delete e.ss;e.rest=Math.max(num(e.rest)||90,90)}}
 // Swap exercise i of workout w for lift n, today only or for good (always). A lift that's in the program brings its own
 // sets, reps, rest, jump and note; a new lift keeps the slot's. When the swapped-in lift is normally on another day, the
 // planned lift trades places with it there (this week's workout for today only, the program for always), so both still
@@ -379,11 +381,15 @@ function swapTo(w,i,n,always){
   let msg='';
   if(always&&ex.ti!=null){set();const days=s.program&&s.program.days,pe=days&&days[w.prog]&&days[w.prog].ex[ex.ti];
     if(pe){const was=clone(pe);pe.n=n;delete pe.note;if(src){pe.s=own.s;pe.r=own.r;pe.rest=own.rest;if(own.note)pe.note=own.note;if(own.inc)pe.inc=own.inc;else delete pe.inc}
-      if(trade){const pb=days[trade.prog].ex[trade.i];days[trade.prog].ex[trade.i]=Object.assign(was,{ss:pb.ss||''});if(!was.ss)delete was.ss;msg=`${was.n} moved to ${titleOf(trade.prog)}`}}}
+      if(pe.ss){delete pe.ss;pe.rest=Math.max(num(pe.rest)||90,90)}if(trade){delete was.ss;days[trade.prog].ex[trade.i]=was;soloSS(days[trade.prog].ex);msg=`${was.n} moved to ${titleOf(trade.prog)}`}
+      soloSS(days[w.prog].ex)}}
   else if(trade){set();s.trades=s.trades||{};const k=wid(trade.date,trade.prog),to={n:slot.n,s:slot.s,r:slot.r,rest:slot.rest};if(slot.note)to.note=slot.note;if(slot.inc)to.inc=slot.inc;
     (s.trades[k]=s.trades[k]||[]).push({tag,from:n,to});
     msg=`${slot.n} moved to ${parseKey(trade.date).toLocaleDateString('en-US',{weekday:'long'})}'s ${titleOf(trade.prog)}`}
   if(s)putSettings(s);
+  // A superset was paired for the lift that was planned, so a swap turns its group off for today (each lift then rests
+  // at least 2:00, like tapping the badge). Swapping back to the planned lift turns it on again.
+  if(ex.ss){const off=new Set(w.ssOff||[]);if(slot&&sameLift(slot.n,n))off.delete(ex.ss);else off.add(ex.ss);w.ssOff=[...off];if(!w.ssOff.length)delete w.ssOff}
   ex.n=n;ex.note='';delete ex.inc;
   if(own){ex.r=own.r;ex.rest=own.rest;ex.note=own.note||'';if(num(own.inc)>0)ex.inc=num(own.inc);
     const want=Math.max(1,num(own.s)||ex.sets.length),done=ex.sets.filter(x=>x.d).length;ex.s=want;
