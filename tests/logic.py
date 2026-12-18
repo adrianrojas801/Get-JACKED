@@ -24,6 +24,9 @@ window.set_history=(rows,clear=true)=>{if(clear)S.workouts={};for(const [n,name,
   w.ex.push({n:name,s:sets.length,r:'8-12',rest:120,sets:sets.map(([w,r])=>({w,r,d:true}))});if(extra)Object.assign(w,extra)}};
 window.tgt=name=>{const pe=progEx(name),ex=Object.assign({},pe),last=lastFor(name,today()),st=stallOf(name);const t=targetFor(last,ex,st);
   return {t:t&&t.map(x=>[x.w,x.r,!!x.add]),text:t?targetText(t,name):null,hint:hint(last,ex,st).replace(/<[^>]+>/g,''),stall:st}};
+// Weigh-ins every day but Sunday for `days` days: base + rate per week, plus repeatable swings of about ±0.8 lb.
+window.set_weights=(rate,days=28,base=165,spike=0)=>{S.days={};let x=7;const rnd=()=>{x=(x*16807)%2147483647;return x/2147483647-0.5};
+  for(let i=days-1;i>=0;i--){const k=D(i);if(parseKey(k).getDay()===0)continue;S.days[k]={date:k,food:[],weight:+(base+rate*(days-1-i)/7+rnd()*2.4+(i<3?spike:0)).toFixed(1)}}};
 0;
 """
 
@@ -114,6 +117,26 @@ async def main():
         r = await run("""set_history([[35,'Dips',[['',18],['',14]]],[28,'Dips',[['',14],['',12],['',12]]],[21,'Dips',[['',15],['',15],['',14]]],[7,'Dips',[['',15],['',15],['',15]]]]);
             return tgt('Dips')""")
         check(r["stall"] is None, "Every planned set at the top of the range isn't a stall: the next step is more weight")
+
+        # ---- bodyweight trend and calorie advice ----
+        tr = lambda js: run(js + ";const t=weightTrend(today());return {ch:t.ch,ok:t.ok,adj:t.adj,text:t.text}")
+        r = await tr("S.settings.profile={goal:'bulk'};delete S.settings.calAdj;delete S.settings.calAdjOn;set_weights(0.35)")
+        check(r["adj"] == 0 and r["ok"] is not False and abs(r["ch"] - 0.35) < 0.3,
+              "Bulk: gaining about 0.35 lb a week through normal daily swings gets no calorie change")
+        r = await tr("set_weights(0.35,28,165,2.5)")
+        check(r["adj"] == 0, "Bulk: a 2.5 lb water spike in the last few days doesn't trigger a calorie cut")
+        r = await tr("set_weights(-0.4)")
+        check(r["adj"] == 150 and "Add about 150 cal" in r["text"], "Bulk: losing weight for 4 weeks adds 150 calories")
+        r = await tr("set_weights(1.3)")
+        check(r["adj"] == -150, "Bulk: gaining well over 0.5 lb a week cuts 150 calories")
+        r = await tr("set_weights(-0.4);S.settings.calAdjOn=D(5);S.settings.calAdj=weekStart(D(5))")
+        check(r["adj"] == 0 and "changed recently" in r["text"], "After a calorie change the trend starts over, so no new advice for 2 weeks")
+        r = await tr("delete S.settings.calAdj;delete S.settings.calAdjOn;S.settings.profile={goal:'cut'};set_weights(-1.2)")
+        check(r["adj"] == 0 and r["ok"] is not False, "Cut: losing about 0.7% of body weight a week gets no calorie change")
+        r = await tr("set_weights(0)")
+        check(r["adj"] == -150, "Cut: holding steady for 4 weeks takes 150 calories off")
+        r = await tr("S.settings.profile={goal:'bulk'};S.days={};for(let i=0;i<5;i++)S.days[D(i)]={date:D(i),food:[],weight:165}")
+        check(r["adj"] == 0 and r["ch"] is None and "2 weeks" in r["text"], "Under 2 weeks of weigh-ins: no trend and no advice yet")
 
         await browser.close()
     write_summary()

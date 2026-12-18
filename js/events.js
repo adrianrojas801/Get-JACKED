@@ -159,7 +159,7 @@ app.addEventListener('click',e=>{
   else if(act==='boardwk'){S.boardWeek=ds.v;render()}
   else if(act==='psec'){S.psec=ds.v;S.showCheckin=false;render();glideTop()}
   else if(act==='recall'){S.recAll=!S.recAll;render()}
-  else if(act==='adjcal'){const s=clone(cfg());s.cal=T().cal+(+ds.v);s.calAdj=weekStart(today());putSettings(s);render()}
+  else if(act==='adjcal'){const s=clone(cfg());s.cal=T().cal+(+ds.v);s.calAdj=weekStart(today());s.calAdjOn=today();putSettings(s);render()}
   else if(act==='focus'){const s=clone(cfg()),f=focusList();s.focus=f.includes(ds.k)?f.filter(k=>k!==ds.k):[...f,ds.k];putSettings(s);render()}
   else if(act==='pose'){S.pose=ds.v;S.photoDel=null;render()}
   else if(act==='photoall'){S.photoAll=!S.photoAll;S.photoDel=null;render()}

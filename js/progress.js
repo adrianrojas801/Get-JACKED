@@ -3,12 +3,8 @@
 // Loaded by index.html in a fixed order (see the <script> tags there). All files share one global scope.
 
 // ---------- goal phases ----------
-// Pace in lbs/week over the last 3 weeks (steadier than one week), falling back to the last week.
-function pace(){
-  const td=today(),wv=d=>num(d.weight),now=win(td,7,wv),then=win(addDays(td,-21),7,wv);
-  if(now.length>=3&&then.length>=3)return (avg(now)-avg(then))/3;
-  return weightTrend(td).ch;
-}
+// Pace in lbs/week: the fitted trend (trendFit), the same one the calorie advice uses.
+function pace(){const f=trendFit(today());return f?f.b:null}
 // "At this pace you reach 173 lbs around Feb 20", or '' when there's no goal to move toward or no clear pace.
 function etaText(){
   const g=goalOf(),A=weightTrend(today()).A,goal=T().goal,rate=pace();
@@ -51,7 +47,7 @@ const checkinDue=()=>cfg().checkin!==weekStart(today())&&lastWeekLogged();
 // Last week in one card: what happened, and the few things to change this week.
 function checkinCard(canDismiss){
   const ws=lastWeek(),end=addDays(ws,6),w=weekStats(ws),plan=plannedPerWeek(),t=T(),tr=weightTrend(end),lm=liftsMoved(addDays(ws,-1),end);
-  const line=(ok,txt)=>`<li><span class="${ok?'good':'warn'}">${ok?'✓':'!'}</span> ${txt}</li>`,todo=[];
+  const line=(ok,txt)=>`<li><span class="${ok==null?'muted':ok?'good':'warn'}">${ok==null?'·':ok?'✓':'!'}</span> ${txt}</li>`,todo=[];
   let h=coachOpen('Week check-in','id="checkin"')+`<div class="muted">${short(ws)} – ${short(end)}</div><ul class="plain ticks">`;
   h+=line(plan&&w.workouts>=plan,`${w.workouts} of ${plan||'–'} workouts`);
   if(plan&&w.workouts<plan)todo.push(`Get all ${plan} workouts in. Keep missing a day? Move it in Plan.`);
@@ -77,7 +73,7 @@ function viewProgress(){
   const t=T(),td=today(),wv=d=>num(d.weight);
   const tr=weightTrend(td),A=tr.A,B=tr.B,verdict=trendText(tr),adj=calButton(tr.adj),eta=etaText();
   const ws=weightSeries();
-  let h=`<div class="card">${titled('bw','Bodyweight',`Dots are daily weigh-ins and the line is the 7-day average. ${goalOf()==='bulk'?'The goal for this bulk is':'Your goal weight is'} ${t.goal} lbs. Weigh in the morning, after the bathroom and before eating.`)}<div class="kpis" style="margin-top:10px"><div class="kpi"><b>${A?r1(A):'–'}</b><span>7-day avg (lbs)</span></div><div class="kpi"><b>${A&&B?(A-B>=0?'+':'')+r1(A-B):'–'}</b><span>vs previous week</span></div></div>
+  let h=`<div class="card">${titled('bw','Bodyweight',`Dots are daily weigh-ins and the line is the 7-day average. The trend is a line fitted through the last 4 weeks of weigh-ins (or since your last calorie change), so a salty meal or a big workout doesn't move it. ${goalOf()==='bulk'?'The goal for this bulk is':'Your goal weight is'} ${t.goal} lbs. Weigh in the morning, after the bathroom and before eating.`)}<div class="kpis" style="margin-top:10px"><div class="kpi"><b>${A?r1(A):'–'}</b><span>7-day avg (lbs)</span></div><div class="kpi"><b>${tr.ch!=null?(tr.ch>=0?'+':'')+r1(tr.ch):'–'}</b><span>trend (lbs/week)</span></div></div>
     <p style="margin:10px 0 6px">${verdict}</p>${adj}${eta?`<p class="muted" style="margin:8px 0 0">${eta}</p>`:''}
     ${chart([{pts:ws.dots,color:'var(--muted)',dots:true},{pts:ws.avgp,color:'var(--accent)'}],{goal:t.goal,xl:[short(ws.start),short(ws.end)]})}
     </div>`;
