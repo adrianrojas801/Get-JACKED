@@ -170,7 +170,9 @@ const SOURCES=[
   ['Light and heavy weights grow similar muscle when sets are hard; heavy is better for max strength.','Schoenfeld 2017','https://pubmed.ncbi.nlm.nih.gov/28834797/'],
   ['Adjusting the weight to how you feel that day works about as well as fixed targets.','Hickmott 2022','https://pubmed.ncbi.nlm.nih.gov/35038063/'],
   ['A lift done later in a workout, after another lift for the same muscle, gets fewer reps.','Simão 2012','https://pubmed.ncbi.nlm.nih.gov/22292516/'],
-  ['Protein helps up to about 1.6 g per kg (0.7 g per lb) a day; the targets here sit above that.','Morton 2018','https://pubmed.ncbi.nlm.nih.gov/28698222/']];
+  ['Protein helps up to about 1.6 g per kg (0.7 g per lb) a day; the targets here sit above that.','Morton 2018','https://pubmed.ncbi.nlm.nih.gov/28698222/'],
+  ['Day-to-day weight swings about 0.5% of body weight, so calorie advice uses a 4-week trend, not one week.','Khosla 1964','https://doi.org/10.1079/BJN19640022'],
+  ['Supersets save time without losing volume, especially when they pair opposing muscles.','Zhang 2025','https://doi.org/10.1007/s40279-025-02176-8']];
 
 // ---------- program suggestions (the plan adapts; you approve each change) ----------
 // Planned hard sets per muscle a week, from the program and the weekly split (same counting as muscleWork).
