@@ -140,8 +140,8 @@ function cardioCard(date){
 const setsLeft=e=>e.sets.some(s=>!s.d);
 // A workout is under way once Start workout is tapped (or a set is logged), and stays that way when finished.
 const wLive=w=>!!w&&!!(w.t0||w.done);
-const targetOf=(w,id,e)=>{const last=lastFor(e.n,w.date,id),stall=stallOf(liftHistory(e.n,w.date,id)),ex=withJump(e,w.prog);
-  let tg=targetFor(last,ex,stall);if(tg&&offLight(w,e))tg=tg.map(t=>t.w>0?{w:offLower(t.w,ex),r:t.r}:t);return {last,stall,tg}};
+const targetOf=(w,id,e)=>{const last=lastFor(e.n,w.date,id),stall=stallOf(e.n,w.date,id),ex=withJump(e,w.prog);
+  let tg=targetFor(last,ex,stall);if(tg&&offLight(w,e))tg=tg.map(t=>t.w>0&&!t.add?{w:offLower(t.w,ex),r:t.r}:t);return {last,stall,tg}};
 // ---------- off days ----------
 // When the first 2 sets of the day's first lift both come in under target (2+ reps short at the target weight, or a
 // lighter weight), the workout asks whether today is an off day. w.off: 'light' = about 10% off the heavy lifts (rest of
@@ -298,8 +298,8 @@ function nextOpen(w,i){
 }
 function exCard(w,id,i,open){
   const e=w.ex[i],{last,stall,tg}=targetOf(w,id,e),done=e.sets.filter(s=>s.d).length,tag=e.ss?`<span class="tag ${ssOn(w,e)?'':'off'}" data-act="sstoggle" data-i="${i}" role="button" aria-label="${ssOn(w,e)?'Turn off':'Turn on'} the superset for today">${esc(e.ss)}${w.ex.filter((x,j)=>x.ss===e.ss&&j<=i).length}</span>`:'';
-  if(!open)return `<button class="card exrow ${done===e.sets.length?'exdone':''}" data-act="exopen" data-i="${i}"><span class="grow"><b>${tag}${esc(e.n)}</b><span class="muted">${done===e.sets.length?setsDone(e).map(s=>`${num(s.w)||'BW'}×${s.r}`).join(' · '):tg?'Today: '+targetText(tg):`${e.sets.length} × ${esc(e.r)}`}</span></span><span class="excount">${done}/${e.sets.length}${done===e.sets.length?' ✓':''}</span></button>`;
-  const now=e.sets.findIndex(s=>!s.d),inp=(j,f,s,cls='')=>{const t=tg&&tg[j];return `<input class="${cls}" type="number" inputmode="${f==='w'?'decimal':'numeric'}" ${f==='w'?'step="2.5"':''} data-w="${i}" data-s="${j}" data-f="${f}" value="${s[f]}" placeholder="${f==='w'?(t?(t.w||'BW'):'lbs'):(t?t.r:'reps')}" aria-label="Set ${j+1} ${f==='w'?'weight':'reps'}">`};
+  if(!open)return `<button class="card exrow ${done===e.sets.length?'exdone':''}" data-act="exopen" data-i="${i}"><span class="grow"><b>${tag}${esc(e.n)}</b><span class="muted">${done===e.sets.length?setsDone(e).map(s=>`${wText({w:num(s.w)||0},e.n)}×${s.r}`).join(' · '):tg?'Today: '+targetText(tg,e.n):`${e.sets.length} × ${esc(e.r)}`}</span></span><span class="excount">${done}/${e.sets.length}${done===e.sets.length?' ✓':''}</span></button>`;
+  const now=e.sets.findIndex(s=>!s.d),inp=(j,f,s,cls='')=>{const t=tg&&tg[j];return `<input class="${cls}" type="number" inputmode="${f==='w'?'decimal':'numeric'}" ${f==='w'?'step="2.5"':''} data-w="${i}" data-s="${j}" data-f="${f}" value="${s[f]}" placeholder="${f==='w'?(t?(t.w?(t.add||bwLift(e.n)?'+'+t.w:t.w):'BW'):'lbs'):(t?t.r:'reps')}" aria-label="Set ${j+1} ${f==='w'?'weight':'reps'}">`};
   const stepper=(j,f,s,unit,by)=>`<div class="stp"><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="-${by}" aria-label="${by} less">−</button><label>${inp(j,f,s)}<span>${unit}</span></label><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="${by}" aria-label="${by} more">+</button></div>`;
   let h=`<div class="card exopen ${done===e.sets.length?'exdone':''}"><div class="row between"><div class="grow"><b>${tag}${esc(e.n)}</b><div class="muted">${e.sets.length} × ${esc(e.r)} · rest ${Math.floor(restOf(w,e)/60)}:${pad(restOf(w,e)%60)}</div></div>${exFig(e.n)}<button class="small" data-act="swap" data-i="${i}">Swap</button></div>`;
   // The program note stays on one line; tap it to read the rest.
@@ -307,8 +307,8 @@ function exCard(w,id,i,open){
   if(S.swap===i)h+=`<div class="banner">${swapPicker(e)}<div class="row wrap" style="margin-top:8px">${e.ti!=null?`<button class="small" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small primary" data-act="swapone" data-i="${i}">Today only</button><button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`;
   // Last time, then today's target with its reason in a few words ("+1 rep", "+10 lbs"). Off days and stalls get one short line.
   const why=offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall),line=!tg||!last||/class="warn"|^Off day/.test(why);
-  h+=`<div class="muted" style="margin-top:6px">${last?`Last ${short(last.date)}: ${targetText(last.sets.map(s=>({w:num(s.w)||0,r:num(s.r)})))}`:'No history yet.'}</div>`
-    +(tg?`<div class="target">Today: <b>${targetText(tg)}</b>${line?'':` <span class="why">${why}</span>`}</div>`:'')
+  h+=`<div class="muted" style="margin-top:6px">${last?`Last ${short(last.date)}: ${targetText(last.sets.map(s=>({w:num(s.w)||0,r:num(s.r)})),e.n)}`:'No history yet.'}</div>`
+    +(tg?`<div class="target">Today: <b>${targetText(tg,e.n)}</b>${line?'':` <span class="why">${why}</span>`}</div>`:'')
     +(line&&why?`<div class="hint">${why}</div>`:'')
     +(tiredIn(w,e.n)?`<div class="muted" style="margin-top:4px">Tired from ${esc(w.tired[liftKey(e.n)])} earlier: next time’s target stays put.</div>`:'')
     +`${warmLine(w,i,tg)}<div class="setlist">`;

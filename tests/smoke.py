@@ -459,7 +459,7 @@ async def main():
               and await page.locator("button[data-act=wstart]").count() == 1, "Before you start, every exercise is folded and Start workout shows")
         await page.click("button[data-act=wstart]"); await idle(page, 500)
         app = await page.inner_text("#app")
-        check("no new best since" in app.lower() and "10% lighter" in app and "110 × 12, 12, 12" in app, "A stalled lift gets a back-off suggestion and a lighter target")
+        check("no progress since" in app.lower() and "10% lighter" in app and "110 × 12, 12, 12" in app, "A stalled lift gets a back-off suggestion and a lighter target")
         check("40 × 11, 10, 9" in app and await page.locator("button.exrow").count() == 1 and await page.locator(".exopen").count() == 1
               and await page.locator("button[data-act=wstart]").count() == 0,
               "Start opens the first exercise, the rest fold to a line with today's target")
