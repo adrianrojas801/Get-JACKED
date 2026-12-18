@@ -140,11 +140,12 @@ const undoSettings=(before,what)=>toast(`Removed ${what}`,()=>putSettings(before
 const undoWorkout=(before,what)=>toast(`Removed ${what}`,()=>putWorkout(before));
 
 // ---------- charts ----------
-function chart(series,{h=150,goal=null,xl=null,yf=v=>Math.round(v)}={}){
+function chart(series,{h=150,goal=null,xl=null,yf=v=>Math.round(v),span=0}={}){
   const all=series.flatMap(s=>s.pts);if(all.length<2)return '<p class="muted">Log a few more entries to see a chart.</p>';
   const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);if(goal!=null)ys.push(goal);
   let x0=Math.min(...xs),x1=Math.max(...xs);if(x1===x0)x1=x0+1;
-  let y0=Math.min(...ys),y1=Math.max(...ys);const py=(y1-y0)*0.12||1;y0-=py;y1+=py;
+  let y0=Math.min(...ys),y1=Math.max(...ys);if(y1-y0<span){const m=(y0+y1)/2;y0=m-span/2;y1=m+span/2}
+  const py=(y1-y0)*0.12||1;y0-=py;y1+=py;
   const W=320,H=h,L=36,R=8,Tp=8,B=xl?18:8;
   const X=x=>(L+(x-x0)/(x1-x0)*(W-L-R)).toFixed(1),Y=y=>(Tp+(1-(y-y0)/(y1-y0))*(H-Tp-B)).toFixed(1);
   let g='';
@@ -154,6 +155,7 @@ function chart(series,{h=150,goal=null,xl=null,yf=v=>Math.round(v)}={}){
     if(!s.pts.length)continue;
     if(s.dots)g+=s.pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="2.6" fill="${s.color}" opacity=".55"/>`).join('');
     else g+=`<polyline fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round" points="${s.pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>`+(s.pts.length<15?s.pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3" fill="${s.color}"/>`).join(''):'');
+    if(s.label)g+=`<text x="${+X(s.pts[0][0])+(s.pts[0][0]===x1?-4:4)}" y="${Math.max(10,+Y(s.pts[0][1])-7)}" text-anchor="${s.pts[0][0]===x1?'end':'start'}" font-size="10" fill="var(--muted)">${esc(s.label)}</text>`;
   }
   if(xl)g+=`<text x="${L}" y="${H-4}" font-size="10" fill="var(--muted)">${esc(xl[0])}</text><text x="${W-R}" y="${H-4}" text-anchor="end" font-size="10" fill="var(--muted)">${esc(xl[1])}</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="chart">${g}</svg>`;

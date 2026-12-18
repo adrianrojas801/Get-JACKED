@@ -117,11 +117,25 @@ function viewProgress(){
     h+=`<select id="liftsel">${names.map(n=>`<option ${n===S.lift?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
     if(isLegacy()&&LIFT_GOALS[S.lift])h+=`<div class="muted" style="margin-top:6px">${LIFT_GOALS[S.lift]}</div>`;
     if(st)h+=`<p class="warn" style="margin:8px 0 0">No progress since ${short(st.since)}. Next time is about 10% lighter, then you build back up.</p>`;
-    h+=chart([{pts:sess.map((x,i)=>[i,x.v]),color:'var(--accent)'}],{xl:sess.length>1?[short(sess[0].date),short(sess[sess.length-1].date)]:null});
-    h+=`<div class="muted">${bw?'Most reps in a set, each session.':'Estimated 1-rep max, best set each session.'}</div><table class="simple" style="margin-top:6px"><tr><th>Date</th><th>Best set</th><th>${bw?'Reps':'Est. 1RM'}</th></tr>${sess.slice(-8).reverse().map(x=>`<tr><td>${short(x.date)}</td><td>${x.top}</td><td>${Math.round(x.v)}</td></tr>`).join('')}</table>`}
+    const view=bw?'e1':S.lview==='reps'?'reps':'e1';
+    if(!bw)h+=`<div class="seg" style="margin:10px 0 4px">${[['e1','Est. 1RM'],['reps','Reps']].map(([v,l])=>`<button class="${v===view?'on':''}" aria-pressed="${v===view}" data-act="lview" data-v="${v}">${l}</button>`).join('')}</div>`;
+    if(view==='reps')h+=repsView(S.lift);
+    else{h+=chart([{pts:sess.map((x,i)=>[i,x.v]),color:'var(--accent)'}],{xl:sess.length>1?[short(sess[0].date),short(sess[sess.length-1].date)]:null});
+      h+=`<div class="muted">${bw?'Most reps in a set, each session.':'Estimated 1-rep max, best set each session.'}</div><table class="simple" style="margin-top:6px"><tr><th>Date</th><th>Best set</th><th>${bw?'Reps':'Est. 1RM'}</th></tr>${sess.slice(-8).reverse().map(x=>`<tr><td>${short(x.date)}</td><td>${x.top}</td><td>${Math.round(x.v)}</td></tr>`).join('')}</table>`}}
   h+=`</div>`;
   const sections={body:()=>body,lifts:()=>names.length?h+recordsCard(names):`<div class="card"><p class="muted" style="margin:0">Log a workout to see your lifts here.</p></div>`,friends:()=>h2hCard()+boardCard()},sec=sections[S.psec]?S.psec:(names.length?'lifts':'body');
   return `<div class="seg" role="tablist">${[['body','Body'],['lifts','Lifts'],['friends','Friends']].map(([v,l])=>`<button role="tab" aria-selected="${v===sec}" class="${v===sec?'on':''}" data-act="psec" data-v="${v}">${l}</button>`).join('')}</div>`+sections[sec]();
+}
+// Reps at the working weight, each session: the chart is total reps at that session's top weight, one line per weight,
+// so the line starts over when the weight goes up. The table lists every set at that weight. Off days are marked.
+function repsView(name){
+  let ss=liftSessions(name);if(ss.some(x=>x.W>0))ss=ss.filter(x=>x.W>0);
+  const tot=x=>x.reps.reduce((a,b)=>a+b,0),segs=[];
+  ss.forEach((x,i)=>{const last=segs[segs.length-1];if(last&&last.W===x.W)last.pts.push([i,tot(x)]);else segs.push({W:x.W,pts:[[i,tot(x)]]})});
+  let h=chart(segs.map(g=>({pts:g.pts,color:'var(--accent)',label:g.W+' lbs'})),{span:6,xl:ss.length>1?[short(ss[0].date),short(ss[ss.length-1].date)]:null});
+  h+=`<div class="muted">Total reps at your working weight. A new line starts when the weight goes up.</div>`;
+  h+=`<table class="simple" style="margin-top:6px"><tr><th>Date</th><th>Weight</th><th>Reps</th></tr>${ss.slice(-8).reverse().map(x=>`<tr><td>${short(x.date)}${x.skip?' <span class="muted">(off)</span>':''}</td><td>${x.W}</td><td>${x.reps.join(' · ')}</td></tr>`).join('')}</table>`;
+  return h;
 }
 // Which lifts set a new best in the last 7 days, and which have stalled: one lift per row, the best set on the right.
 function liftsWeekCard(td){
