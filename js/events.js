@@ -137,7 +137,8 @@ app.addEventListener('click',e=>{
   else if(act==='mv'){const w=curWorkout();const j=i+(+ds.v);if(j<0||j>=w.ex.length)return;const t=w.ex[i];w.ex[i]=w.ex[j];w.ex[j]=t;S.exOpen=null;putWorkout(w);render()}
   else if(act==='swapx'){S.swap=null;render()}
   else if(act==='swapone'||act==='swapall'){const n=canonLift(swapName());if(!n||n==='__new')return;S.swapNew=false;S.swapPick=null;const w=curWorkout();
-    const msg=swapTo(w,i,n,act==='swapall');putWorkout(w);S.swap=null;render();if(msg)toast(msg)}
+    const before=clone(w),beforeS=clone(cfg()),msg=swapTo(w,i,n,act==='swapall');putWorkout(w);S.swap=null;render();
+    if(msg)toast(msg,()=>{putWorkout(before);if(JSON.stringify(cfg())!==JSON.stringify(beforeS))putSettings(beforeS)})}
   else if(act==='exdel'){const before=curWorkout(),w=curWorkout(),gone=w.ex.splice(i,1)[0];putWorkout(w);S.swap=null;S.exOpen=null;render();if(gone)undoWorkout(before,gone.n)}
   else if(act==='axclose'){S.addEx=false;S.addNew=false;S.addPick=null;render()}
   else if(act==='axopen'){S.addEx=true;S.addNew=false;S.addPick=null;render();const x=$('#axn');x&&x.focus()}
