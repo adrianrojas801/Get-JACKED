@@ -120,9 +120,12 @@ const wid=(date,prog)=>date+'_'+prog;
 // A logged exercise plus the "jump" set for it in the program (if it's still the same exercise there).
 function withJump(e,prog){const d=dayOf(prog),te=e.ti!=null&&d&&d.ex[e.ti];return te&&te.n===e.n&&num(te.inc)>0?Object.assign({},e,{inc:num(te.inc)}):e}
 function template(prog){const d=dayOf(prog);return d?d.ex.map((e,i)=>({n:e.n||'Exercise',s:Math.max(1,num(e.s)||3),r:e.r||'8-12',rest:num(e.rest)||90,ss:e.ss||'',note:e.note||'',i})):[]}
+// A new workout is built from the program, with any trade from an earlier swap this week (settings.trades) put in.
 function getWorkout(date,prog){
   const id=wid(date,prog);if(S.workouts[id])return clone(S.workouts[id]);
-  return {date,prog,title:titleOf(prog),note:'',done:false,ex:template(prog).map(e=>({n:e.n,s:e.s,r:e.r,rest:e.rest,ss:e.ss||'',note:e.note||'',ti:e.i,sets:Array.from({length:e.s},()=>({w:'',r:'',d:false}))}))};
+  const tr=(cfg().trades||{})[id]||[];
+  return {date,prog,title:titleOf(prog),note:'',done:false,ex:template(prog).map(e=>{const t=tr.find(x=>sameLift(x.from,e.n)),o=t?t.to:e,sets=Math.max(1,num(o.s)||e.s);
+    const x={n:o.n,s:sets,r:o.r||e.r,rest:num(o.rest)||e.rest,ss:e.ss||'',note:o.note||'',ti:e.i,sets:Array.from({length:sets},()=>({w:'',r:'',d:false}))};if(t&&num(o.inc)>0)x.inc=num(o.inc);return x})};
 }
 function putWorkout(w,delay=0){w.updated=Date.now();if(typeof markTired==='function')markTired(w);const id=wid(w.date,w.prog);S.workouts[id]=w;save('workouts/'+id,w,delay)}
 function curWorkout(){return getWorkout(S.wd,S.wp)}
@@ -147,6 +150,16 @@ function progEx(n,dayKey){
   let best=null;
   for(const k of keys){const d=P.days&&P.days[k];if(!d)continue;for(const e of d.ex||[])if(sameLift(e.n,n)&&(!best||(+e.s||0)>(+best.s||0)))best=e}
   return best;
+}
+// Where a swapped-in lift normally lives, so the lift it replaced can go there instead and both still get done.
+// Today only: the next day later this week (through Saturday) whose plan has lift n but not `out`, and that isn't started.
+// Always: the first other program day that has n but not `out`. Returns {prog, i, e} (and date for a week trade), or null.
+function tradeDay(n,out,w,always){
+  const ok=k=>{const d=k!==w.prog&&k!=='rest'&&dayOf(k);if(!d)return -1;const i=d.ex.findIndex(x=>sameLift(x.n,n));return i>=0&&!d.ex.some(x=>sameLift(x.n,out))?i:-1};
+  if(always){const P=PROG();for(const k of [...(P.order||[]),...Object.keys(P.days||{})]){const i=ok(k);if(i>=0)return {prog:k,i,e:dayOf(k).ex[i]}}return null}
+  const end=addDays(weekStart(w.date),6);
+  for(let d=addDays(w.date,1);d<=end;d=addDays(d,1)){const k=wpFor(d),i=ok(k);if(i>=0&&!S.workouts[wid(d,k)])return {date:d,prog:k,i,e:dayOf(k).ex[i]}}
+  return null;
 }
 // A session marked as an off day (lighter weights or fewer sets) on purpose. It is skipped when picking "last time"
 // and when looking for a stall, so a bad day doesn't pull the next targets down.

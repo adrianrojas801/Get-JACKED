@@ -353,6 +353,22 @@ async def main():
               order:['pull','upper'],sched:['pull','upper','rest','rest','rest','rest','rest']};
             const r=[progEx('Single-arm seated row','upper').s,progEx('Seated cable row','pull').s];S.settings.program=keep;return r})()""")
         check(sets == [3, 3], "A swap to a lift that's in the program twice takes the version with the most sets")
+        trade = await page.evaluate("""(()=>{const keep=clone(S.settings),sun=weekStart(addDays(today(),14)),tue=addDays(sun,2);
+            S.settings=Object.assign(clone(keep),{program:{days:{a:{t:'Chest + back',ex:[{n:'Seated cable row',s:3,r:'10-12',rest:90},{n:'Pec deck',s:3,r:'12-15',rest:60}]},
+              b:{t:'Pull',ex:[{n:'Single-arm seated row',s:4,r:'8-10',rest:120,note:'Per arm.'},{n:'Lat pulldown',s:3,r:'8-12',rest:120}]}},
+              order:['a','b'],sched:['a','rest','b','rest','rest','rest','rest']}});
+            const w=getWorkout(sun,'a'),m1=swapTo(w,0,'Single-arm seated row',false),e=clone(w.ex[0]),t1=getWorkout(tue,'b').ex.map(x=>x.n+':'+x.s);
+            const m2=swapTo(w,0,'Lat pulldown',false),t2=getWorkout(tue,'b').ex.map(x=>x.n+':'+x.s);
+            const m3=swapTo(w,0,'Machine row',false),t3=getWorkout(tue,'b').ex.map(x=>x.n),s3=w.ex[0].s;
+            const w2=getWorkout(sun,'a'),m4=swapTo(w2,0,'Single-arm seated row',true),P=S.settings.program,p4=[P.days.a.ex[0].n+':'+P.days.a.ex[0].s,P.days.b.ex[0].n+':'+P.days.b.ex[0].s];
+            putSettings(keep);return {m1,e:[e.n,e.s,e.r,e.note],t1,m2,t2,m3,t3,s3,m4,p4}})()""")
+        check(trade["m1"] == "Seated cable row moved to Tuesday's Pull" and trade["e"] == ["Single-arm seated row", 4, "8-10", "Per arm."]
+              and trade["t1"] == ["Seated cable row:3", "Lat pulldown:3"],
+              "Swapping today for a lift from a later day this week trades them: each keeps its own sets, and the other day gets the swapped-out lift")
+        check(trade["t2"] == ["Single-arm seated row:4", "Seated cable row:3"] and trade["m3"] == "" and trade["t3"] == ["Single-arm seated row", "Lat pulldown"] and trade["s3"] == 3,
+              "Swapping the same slot again replaces the earlier trade; a lift that isn't in the program keeps the slot's sets and trades nothing")
+        check(trade["m4"] == "Seated cable row moved to Pull" and trade["p4"] == ["Single-arm seated row:4", "Seated cable row:3"],
+              "Always trades the two lifts in the program")
         check(names[0][:3] == ["Burrito", "Oats", "Bar"] and names[1][:3] == ["Oats", "Bar", "Burrito"],
               "Saved quick-add foods come first on Today (the ones you log most lead), then foods you log often")
         check("sam finished push today" in (await page.inner_text("#app")).lower(), "Today shows that your friend trained")
