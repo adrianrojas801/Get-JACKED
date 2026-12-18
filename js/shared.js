@@ -23,10 +23,12 @@ function streaks(){
   for(let k=hit(td)?td:addDays(td,-1);hit(k);k=addDays(k,-1))pro++;
   return {weeks,pro};
 }
+// The first day you used the app: set at setup (settings.since), else your earliest log. Days before it aren't "missed".
+const startDay=()=>cfg().since||[...Object.keys(S.days),...Object.values(S.workouts).filter(Boolean).map(w=>w.date)].sort()[0]||today();
 function weekStrip(k){
-  const ws=weekStart(k),td=today(),tr=trainedDates();
+  const ws=weekStart(k),td=today(),tr=trainedDates(),from=startDay();
   return `<div class="wkstrip">`+DAYNAMES.map((n,i)=>{const x=addDays(ws,i),plan=schedOn(x)!=='rest';
-    const st=tr.has(x)?'done':plan?(x<td?'miss':'plan'):'rest';
+    const st=tr.has(x)?'done':plan&&x>=from?(x<td?'miss':'plan'):'rest';
     return `<div class="wd ${st}${x===td?' now':''}" title="${n}: ${({done:'done',miss:'missed',plan:'planned',rest:'rest'})[st]}"><span>${n[0]}</span><i>${st==='done'?'✓':''}</i></div>`}).join('')+`</div>`;
 }
 function ring(v,t,label,unit=''){
