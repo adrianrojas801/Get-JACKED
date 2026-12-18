@@ -161,6 +161,7 @@ app.addEventListener('click',e=>{
   else if(act==='stepshelp'){S.stepsHelp=!S.stepsHelp;render()}
   else if(act==='cp'){Promise.resolve().then(()=>navigator.clipboard.writeText(ds.cp)).then(()=>toast('Copied'),()=>toast('Press and hold the text to copy it'))}
   else if(act==='boardwk'){S.boardWeek=ds.v;render()}
+  else if(act==='lwall'){S.lwAll=!S.lwAll;render()}
   else if(act==='lview'){S.lview=ds.v;render()}
   else if(act==='psec'){S.psec=ds.v;S.showCheckin=false;render();glideTop()}
   else if(act==='recall'){S.recAll=!S.recAll;render()}

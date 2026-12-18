@@ -108,7 +108,8 @@ function viewProgress(){
   h+=`</div>`;
   if(waist.length<2)h=h.slice(0,wl);     // the waist check needs two entries to say anything
   // lifts (a section of its own: this week, sets per muscle, the chart for one lift, and records)
-  const body=h;h=liftsWeekCard(td)+musclesCard(td);
+  // Order: the muscle figure first, then the chart for one lift, then this week's list and records (both folded).
+  const body=h;h=musclesCard(td);
   const names=liftNames();
   h+=`<div class="card"><h2>Lifts</h2>`;
   if(!names.length)h+=`<p class="muted">Your lifts show up here once you log sets.</p>`;
@@ -117,12 +118,12 @@ function viewProgress(){
     h+=`<select id="liftsel">${names.map(n=>`<option ${n===S.lift?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
     if(isLegacy()&&LIFT_GOALS[S.lift])h+=`<div class="muted" style="margin-top:6px">${LIFT_GOALS[S.lift]}</div>`;
     if(st)h+=`<p class="warn" style="margin:8px 0 0">No progress since ${short(st.since)}. Next time is about 10% lighter, then you build back up.</p>`;
-    const view=bw?'e1':S.lview==='reps'?'reps':'e1';
-    if(!bw)h+=`<div class="seg" style="margin:10px 0 4px">${[['e1','Est. 1RM'],['reps','Reps']].map(([v,l])=>`<button class="${v===view?'on':''}" aria-pressed="${v===view}" data-act="lview" data-v="${v}">${l}</button>`).join('')}</div>`;
+    const view=bw?'e1':S.lview==='e1'?'e1':'reps';
+    if(!bw)h+=`<div class="seg" style="margin:10px 0 4px">${[['reps','Reps'],['e1','Est. 1RM']].map(([v,l])=>`<button class="${v===view?'on':''}" aria-pressed="${v===view}" data-act="lview" data-v="${v}">${l}</button>`).join('')}</div>`;
     if(view==='reps')h+=repsView(S.lift);
     else{h+=chart([{pts:sess.map((x,i)=>[i,x.v]),color:'var(--accent)'}],{xl:sess.length>1?[short(sess[0].date),short(sess[sess.length-1].date)]:null});
       h+=`<div class="muted">${bw?'Most reps in a set, each session.':'Estimated 1-rep max, best set each session.'}</div><table class="simple" style="margin-top:6px"><tr><th>Date</th><th>Best set</th><th>${bw?'Reps':'Est. 1RM'}</th></tr>${sess.slice(-8).reverse().map(x=>`<tr><td>${short(x.date)}</td><td>${x.top}</td><td>${Math.round(x.v)}</td></tr>`).join('')}</table>`}}
-  h+=`</div>`;
+  h+=`</div>`+liftsWeekCard(td);
   const sections={body:()=>body,lifts:()=>names.length?h+recordsCard(names):`<div class="card"><p class="muted" style="margin:0">Log a workout to see your lifts here.</p></div>`,friends:()=>h2hCard()+boardCard()},sec=sections[S.psec]?S.psec:(names.length?'lifts':'body');
   return `<div class="seg" role="tablist">${[['body','Body'],['lifts','Lifts'],['friends','Friends']].map(([v,l])=>`<button role="tab" aria-selected="${v===sec}" class="${v===sec?'on':''}" data-act="psec" data-v="${v}">${l}</button>`).join('')}</div>`+sections[sec]();
 }
@@ -143,7 +144,9 @@ function liftsWeekCard(td){
   if(!up.length&&!stuck.length)return '';
   const row=(n,v)=>`<li><div class="grow">${esc(n)}</div>${v?`<b class="lwset">${esc(v)}</b>`:''}</li>`;
   let h=`<div class="card"><h2>Lifts this week</h2>`;
-  h+=up.length?`<h3 class="good">New bests · ${up.length}</h3><ul class="list lwlist">${up.map(x=>{const i=x.lastIndexOf(' ');return row(x.slice(0,i),x.slice(i+1))}).join('')}</ul>`
+  const shown=S.lwAll?up:up.slice(0,5);
+  h+=up.length?`<h3 class="good">New bests · ${up.length}</h3><ul class="list lwlist">${shown.map(x=>{const i=x.lastIndexOf(' ');return row(x.slice(0,i),x.slice(i+1))}).join('')}</ul>`
+      +(up.length>5?`<button class="small" data-act="lwall" style="margin:4px 0 8px">${S.lwAll?'Show fewer':`Show all ${up.length}`}</button>`:'')
     :'<p class="muted" style="margin:0">No new bests in the last 7 days.</p>';
   if(stuck.length)h+=`<h3 class="warn">Stalled 2+ weeks · ${stuck.length}</h3><div class="muted" style="margin:-4px 0 4px">Take about 10% off and build back up.</div><ul class="list lwlist">${stuck.map(n=>row(n)).join('')}</ul>`;
   return h+`</div>`;
