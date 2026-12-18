@@ -304,7 +304,8 @@ function exCard(w,id,i,open){
   let h=`<div class="card exopen ${done===e.sets.length?'exdone':''}"><div class="row between"><div class="grow"><b>${tag}${esc(e.n)}</b><div class="muted">${e.sets.length} × ${esc(e.r)} · rest ${Math.floor(restOf(w,e)/60)}:${pad(restOf(w,e)%60)}</div></div>${exFig(e.n)}<button class="small" data-act="swap" data-i="${i}">Swap</button></div>`;
   // The program note stays on one line; tap it to read the rest.
   {const nt=exNote(w,e),k=liftKey(e.n),op=S.noteOpen&&S.noteOpen[k];if(nt)h+=`<div class="exnote muted ${op?'open':''}" data-act="notetog" data-k="${esc(k)}" role="button" aria-expanded="${op?'true':'false'}">${esc(nt)}</div>`}
-  if(S.swap===i)h+=`<div class="banner">${swapPicker(e)}<div class="row wrap" style="margin-top:8px">${e.ti!=null?`<button class="small" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small primary" data-act="swapone" data-i="${i}">Today only</button><button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`;
+  if(S.swap===i){const {mine,more}=swapChoices(e),pick=S.swapNew?'__new':S.swapPick||mine[0]||more[0];
+    h+=`<div class="banner">${swapPicker(e)}<div class="muted swapprev" style="margin-top:8px">${swapPreview(w,i,pick)}</div><div class="row wrap" style="margin-top:8px">${e.ti!=null?`<button class="small" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small primary" data-act="swapone" data-i="${i}">Today only</button><button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`}
   // Last time, then today's target with its reason in a few words ("+1 rep", "+10 lbs"). Off days and stalls get one short line.
   const why=offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall),line=!tg||!last||/class="warn"|^Off day/.test(why);
   h+=`<div class="muted" style="margin-top:6px">${last?`Last ${short(last.date)}: ${targetText(last.sets.map(s=>({w:num(s.w)||0,r:num(s.r)})),e.n)}`:'No history yet.'}</div>`
@@ -395,8 +396,9 @@ function soloSS(ex){for(const e of ex)if(e.ss&&ex.filter(x=>x.ss===e.ss).length<
 // Swap exercise i of workout w for lift n, today only or for good (always). A lift that's in the program brings its own
 // sets, reps, rest, jump and note; a new lift keeps the slot's. When the swapped-in lift is normally on another day, the
 // planned lift trades places with it there (this week's workout for today only, the program for always), so both still
-// get done. Returns the toast to show, or ''. Changes w and, when needed, settings; the caller saves w.
-function swapTo(w,i,n,always){
+// get done. Returns the toast to show, or ''. Changes w and, when needed, settings; the caller saves w. dry: change w
+// only, never settings (used by swapPreview).
+function swapTo(w,i,n,always,dry){
   const ex=w.ex[i],slot=ex.ti!=null&&dayOf(w.prog)?dayOf(w.prog).ex[ex.ti]:null,tag=wid(w.date,w.prog)+':'+(ex.ti!=null?ex.ti:'x'+i);
   let s=null;const set=()=>s||(s=clone(cfg()));
   // A new swap on the same slot replaces its earlier trade. Trades for days already gone are dropped.
@@ -404,6 +406,8 @@ function swapTo(w,i,n,always){
     if(!Object.keys(s.trades).length)delete s.trades}
   const trade=slot&&!sameLift(slot.n,n)?tradeDay(n,slot.n,w,always):null;
   const src=trade?trade.e:progEx(n,w.prog),own=src?clone(src):slot?Object.assign(clone(slot),{note:'',inc:undefined}):null;
+  // A rest taken from a superset is short because the partner lift fills it. Out of the superset, rest at least 1:30.
+  if(own&&own.ss)own.rest=Math.max(num(own.rest)||90,90);
   let msg='';
   if(always&&ex.ti!=null){set();const days=s.program&&s.program.days,pe=days&&days[w.prog]&&days[w.prog].ex[ex.ti];
     if(pe){const was=clone(pe);pe.n=n;delete pe.note;if(src){pe.s=own.s;pe.r=own.r;pe.rest=own.rest;if(own.note)pe.note=own.note;if(own.inc)pe.inc=own.inc;else delete pe.inc}
@@ -412,7 +416,7 @@ function swapTo(w,i,n,always){
   else if(trade){set();s.trades=s.trades||{};const k=wid(trade.date,trade.prog),to={n:slot.n,s:slot.s,r:slot.r,rest:slot.rest};if(slot.note)to.note=slot.note;if(slot.inc)to.inc=slot.inc;
     (s.trades[k]=s.trades[k]||[]).push({tag,from:n,to});
     msg=`${slot.n} moved to ${parseKey(trade.date).toLocaleDateString('en-US',{weekday:'long'})}'s ${titleOf(trade.prog)}`}
-  if(s)putSettings(s);
+  if(s&&!dry)putSettings(s);
   // A superset was paired for the lift that was planned, so a swap turns its group off for today (each lift then rests
   // at least 2:00, like tapping the badge). Swapping back to the planned lift turns it on again.
   if(ex.ss){const off=new Set(w.ssOff||[]);if(slot&&sameLift(slot.n,n))off.delete(ex.ss);else off.add(ex.ss);w.ssOff=[...off];if(!w.ssOff.length)delete w.ssOff}
@@ -427,8 +431,22 @@ function swapTo(w,i,n,always){
   if(j>=0){const c=w.ex[j],{mine,more}=swapChoices(c),inProg=x=>planHas(x);
     const near=(a,b)=>sameLift(a,b)||liftCore(a)===liftCore(b),skip=x=>near(x,out)||(slot&&near(x,slot.n))||w.ex.some(y=>near(y.n,x));
     const alt=[...mine.filter(x=>!inProg(x)),...more,...mine.filter(inProg)].find(x=>!skip(x));
-    if(alt){const pe=progEx(alt,w.prog);c.n=alt;c.note=pe&&pe.note||'';delete c.inc;if(pe){c.r=pe.r;c.rest=pe.rest;if(num(pe.inc)>0)c.inc=num(pe.inc)}
+    if(alt){const pe=progEx(alt,w.prog);c.n=alt;c.note=pe&&pe.note||'';delete c.inc;if(pe){c.r=pe.r;c.rest=pe.ss?Math.max(num(pe.rest)||90,90):pe.rest;if(num(pe.inc)>0)c.inc=num(pe.inc)}
       if(c.ss){w.ssOff=[...new Set([...(w.ssOff||[]),c.ss])]}
       msg=(msg?msg+'. ':'')+`${n} was already later today, so that one is now ${alt}`}}
   return msg;
+}
+// What a swap to lift n would do, in one line, shown above the buttons before you choose: the sets, reps and rest you'd
+// get, the superset it turns off, and what moves where. Works on copies, so nothing changes until you tap a button.
+function swapPreview(w,i,n){
+  if(!n||n==='__new')return 'A new lift keeps this slot’s sets, reps and rest.';
+  const now=(t)=>String(t).replace(/ moved to /g,' moves to ').replace(/ was already later today, so that one is now /g,' is also later today, so that one becomes ');
+  const a=clone(w),m1=swapTo(a,i,n,false,true),e=a.ex[i],ss=w.ex[i].ss,r=restOf(a,e);
+  const parts=[`${e.sets.length} × ${e.r}, rest ${Math.floor(r/60)}:${pad(r%60)}`];
+  if(ss&&(a.ssOff||[]).includes(ss)&&!(w.ssOff||[]).includes(ss))parts.push(`Superset ${ss} off today`);
+  if(m1)parts.push(now(m1));
+  let h=`<b>Today only:</b> ${esc(parts.join('. '))}.`;
+  if(w.ex[i].ti!=null){const b=clone(w),tr=now(swapTo(b,i,n,true,true));
+    h+=`<br><b>Always:</b> ${esc(n+' takes this spot in your program'+(tr?'. '+tr:''))}.`}
+  return h;
 }

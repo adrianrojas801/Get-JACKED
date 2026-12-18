@@ -510,7 +510,13 @@ async def main():
         opts = await page.eval_on_selector_all("#swapsel option", "o => o.map(x => x.value)")
         check("Preacher curl machine" in opts and "Lat pulldown" not in opts and "Cable curl" not in opts and opts[-1] == "__new"
               and not await page.is_visible("#swapname"), "Swap picks from same-muscle lifts, with Other at the end and no typing box until you pick it")
+        prev1 = await page.inner_text(".swapprev")
+        await page.select_option("#swapsel", "Preacher curl machine"); await idle(page, 150)
+        prev2 = await page.inner_text(".swapprev")
+        check(prev1.startswith("Today only:") and "Preacher curl machine" not in prev1 and prev2.startswith("Today only:") and " × " in prev2 and "rest" in prev2,
+              "Before you swap, a line under the picker says the sets, reps and rest you'd get, and it follows your pick")
         await page.select_option("#swapsel", "__new"); await idle(page, 150)
+        check("keeps this slot" in await page.inner_text(".swapprev"), "Picking Other says a new lift keeps the slot's sets")
         await page.fill("#swapname", "lat pulldown"); await page.click("button[data-act=swapone][data-i='1']"); await idle(page, 300)
         e1 = (await page.evaluate(f"window.__docs['workouts/{ago(0)}_a']"))["ex"][1]
         await page.evaluate("S.swap=1;render()"); await idle(page, 200)

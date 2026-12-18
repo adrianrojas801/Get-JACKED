@@ -118,6 +118,22 @@ async def main():
             return tgt('Dips')""")
         check(r["stall"] is None, "Every planned set at the top of the range isn't a stall: the next step is more weight")
 
+        # ---- swap preview ----
+        r = await run("""const keep=clone(S.settings),sun=weekStart(addDays(today(),14));
+            S.settings=Object.assign(clone(keep),{program:{days:{a:{t:'Chest + back',ex:[{n:'Seated cable row',s:3,r:'10-12',rest:90,ss:'A'},{n:'Pec deck',s:3,r:'12-15',rest:60,ss:'A'}]},
+              b:{t:'Pull',ex:[{n:'Single-arm seated row',s:4,r:'8-10',rest:120}]}},order:['a','b'],sched:['a','rest','b','rest','rest','rest','rest']}});
+            const w=getWorkout(sun,'a'),before=JSON.stringify([w,S.settings]),t=swapPreview(w,0,'Single-arm seated row').replace(/<br>/g,' ').replace(/<[^>]+>/g,'').replace(/&#39;/g,"'"),same=JSON.stringify([w,S.settings])===before;
+            const t2=swapPreview(w,0,'__new');S.settings=keep;return {t,same,t2}""")
+        check(r["same"] and "4 × 8-10, rest 2:00" in r["t"] and "Superset A off today" in r["t"] and "Seated cable row moves to Tuesday's Pull" in r["t"]
+              and "Always: Single-arm seated row takes this spot in your program. Seated cable row moves to Pull." in r["t"] and "keeps this slot" in r["t2"],
+              "Before a swap, one line says the sets, rest, superset and what moves where, and nothing changes yet")
+
+        r = await run("""const keep=clone(S.settings),sun=weekStart(addDays(today(),14));
+            S.settings=Object.assign(clone(keep),{program:{days:{a:{t:'Arms',ex:[{n:'Cable curl',s:3,r:'10-12',rest:90}]},
+              b:{t:'Pull',ex:[{n:'Preacher curl machine',s:3,r:'10-12',rest:45,ss:'A'},{n:'Face pull',s:3,r:'12-15',rest:45,ss:'A'}]}},order:['a','b'],sched:['b','rest','a','rest','rest','rest','rest']}});
+            const w=getWorkout(addDays(sun,2),'a');swapTo(w,0,'Preacher curl machine',false,true);const out=w.ex[0].rest;S.settings=keep;return out""")
+        check(r == 90, "A lift swapped in from a superset doesn't keep the superset's short rest: it rests at least 1:30")
+
         # ---- program suggestions for someone lifting under a year ----
         r = await run("""const keep=clone(S.settings);S.workouts={};S.settings=Object.assign(clone(keep),{profile:{exp:'new',goal:'cut'},program:buildProgram({days:3,exp:'new'}),focus:['glutes','biceps','triceps','sdelt']});
             const sg=suggestions(),s2=clone(S.settings);sg.forEach(x=>x.apply(s2));
