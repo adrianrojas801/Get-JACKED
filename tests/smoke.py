@@ -363,7 +363,10 @@ async def main():
             const w2=getWorkout(sun,'a'),m4=swapTo(w2,0,'Single-arm seated row',true),P=S.settings.program,p4=[P.days.a.ex[0].n+':'+P.days.a.ex[0].s,P.days.b.ex[0].n+':'+P.days.b.ex[0].s];
             const w3=getWorkout(sun,'a');swapTo(w3,1,'Dips',false);const o1=w3.ssOff;swapTo(w3,1,'Pec deck',false);const o2=w3.ssOff;
             swapTo(w3,1,'Dips',true);const A=S.settings.program.days.a.ex,p5=A.map(x=>x.n+':'+(x.ss||'-')+':'+x.rest);
-            putSettings(keep);return {m1,e:[e.n,e.s,e.r,e.note],t1,m2,t2,m3,t3,s3,m4,p4,tb,o1,o2,p5}})()""")
+            S.settings=Object.assign(clone(keep),{program:{days:{a:{t:'Back',ex:[{n:'Seated cable row',s:3,r:'10-12',rest:90},{n:'Lat pulldown',s:3,r:'8-12',rest:120},
+              {n:'Single-arm seated row',s:2,r:'10-12',rest:90,note:'Optional'}]}},order:['a'],sched:['a','rest','rest','rest','rest','rest','rest']}});
+            const w4=getWorkout(sun,'a'),m6=swapTo(w4,0,'Single-arm seated row',false),d6=w4.ex.map(x=>x.n+':'+x.sets.length);
+            putSettings(keep);return {m1,e:[e.n,e.s,e.r,e.note],t1,m2,t2,m3,t3,s3,m4,p4,tb,o1,o2,p5,m6,d6}})()""")
         check(trade["m1"] == "Seated cable row moved to Tuesday's Pull" and trade["e"] == ["Single-arm seated row", 4, "8-10", "Per arm."]
               and trade["t1"] == ["Seated cable row:3", "Lat pulldown:3"],
               "Swapping today for a lift from a later day this week trades them: each keeps its own sets, and the other day gets the swapped-out lift")
@@ -372,6 +375,10 @@ async def main():
         check(trade["tb"] == ["B"] and trade["o1"] == ["A"] and trade.get("o2") is None
               and trade["p5"] == ["Single-arm seated row:-:120", "Dips:-:90", "Reverse pec deck:-:90"],
               "A swap breaks the superset it was paired in (off for today, removed from the program on Always); swapping back turns it on")
+        names6 = [x.split(":")[0] for x in trade["d6"]]
+        check(names6[0] == "Single-arm seated row" and len(set(names6)) == 3 and names6[1] == "Lat pulldown" and names6[2] not in ("Seated cable row", "Single-arm seated row")
+              and trade["d6"][2].endswith(":2") and "already later today, so that one is now " + names6[2] in trade["m6"],
+              "Swapping in a lift that's already later today turns that copy into another lift for the same muscle, so nothing repeats and no slot is lost")
         check(trade["m4"] == "Seated cable row moved to Pull" and trade["p4"] == ["Single-arm seated row:4", "Seated cable row:3"],
               "Always trades the two lifts in the program")
         check(names[0][:3] == ["Burrito", "Oats", "Bar"] and names[1][:3] == ["Oats", "Bar", "Burrito"],
