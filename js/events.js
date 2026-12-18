@@ -96,7 +96,11 @@ app.addEventListener('click',e=>{
     try{navigator.vibrate&&navigator.vibrate(15)}catch(x){}}
   else if(act==='rckeep'){const p=recentFoods(S.dk)[i];if(!p)return;const s=clone(cfg());const ps=clone(presets());const gs=foodGroups();ps.push(Object.assign({g:gs.includes('Snacks')?'Snacks':gs[0]||'Other'},p));s.presets=ps;putSettings(s);render()}
   else if(act==='copyday'){const y=S.days[addDays(S.dk,-1)];if(!y)return;const d=dayDoc(S.dk);for(const f of y.food||[])addFood(d,f,f.q||1);putDay(S.dk,d);render()}
-  else if(act==='fq'){const before=dayDoc(S.dk),d=dayDoc(S.dk);const f=d.food[i];if(!f)return;f.q=(f.q||1)+(+ds.v);const gone=f.q<=0;if(gone)d.food.splice(i,1);putDay(S.dk,d);refreshFood(d,gone?null:f.n);if(gone)undoDay(S.dk,before,f.n)}
+  else if(act==='fedit'){S.fedit={k:S.dk,i};render()}
+  else if(act==='fex'){S.fedit=null;render()}
+  else if(act==='fesave'){saveFoodEdit(S.dk,i);render()}
+  else if(act==='fedel'){const before=dayDoc(S.dk),d=dayDoc(S.dk),f=d.food[i];S.fedit=null;if(f){d.food.splice(i,1);putDay(S.dk,d);undoDay(S.dk,before,f.n)}render()}
+  else if(act==='fq'){S.fedit=null;const before=dayDoc(S.dk),d=dayDoc(S.dk);const f=d.food[i];if(!f)return;f.q=(f.q||1)+(+ds.v);const gone=f.q<=0;if(gone)d.food.splice(i,1);putDay(S.dk,d);refreshFood(d,gone?null:f.n);if(gone)undoDay(S.dk,before,f.n)}
   else if(act==='snap'){if(!(S.snap&&S.snap.busy))runSnap()}
   else if(act==='snapclear'){if(S.snapUrl){try{URL.revokeObjectURL(S.snapUrl)}catch(x){}}S.snapUrl=null;S.snapFile=null;render()}
   else if(act==='snapdel'){if(S.snap&&S.snap.items){S.snap.items.splice(i,1);render()}}

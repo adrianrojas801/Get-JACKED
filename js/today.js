@@ -32,9 +32,27 @@ const LOG_SHOW=3;
 function foodLog(d){
   const food=d.food||[];if(!food.length)return '<div id="flog"></div>';
   const open=S.logOpen===S.dk||food.length<=LOG_SHOW+1,from=open?0:food.length-LOG_SHOW;
-  const row=(f,i)=>`<li data-fn="${esc(f.n)}"><div class="grow">${esc(f.n)}${(f.q||1)>1?` <b>×${f.q}</b>`:''}<div class="muted">${fmt(f.c*(f.q||1))} cal · ${r1(f.p*(f.q||1))} g</div></div><button class="small" data-act="fq" data-i="${i}" data-v="-1">−</button><button class="small" data-act="fq" data-i="${i}" data-v="1">+</button></li>`;
+  const row=(f,i)=>S.fedit&&S.fedit.k===S.dk&&S.fedit.i===i?foodEditor(f,i)
+    :`<li data-fn="${esc(f.n)}"><button class="fline grow" data-act="fedit" data-i="${i}" aria-label="Edit ${esc(f.n)}">${esc(f.n)}${(f.q||1)!==1?` <b>×${f.q}</b>`:''}<div class="muted">${fmt(f.c*(f.q||1))} cal · ${r1(f.p*(f.q||1))} g</div></button><button class="small" data-act="fq" data-i="${i}" data-v="-1">−</button><button class="small" data-act="fq" data-i="${i}" data-v="1">+</button></li>`;
   return `<div id="flog"><div class="row between"><h3>Logged · ${food.length}</h3>${food.length>LOG_SHOW+1?`<button class="link" data-act="logall" aria-expanded="${open}">${open?'Show less':`Show all ${food.length}`}</button>`:''}</div>`
     +`<ul class="list">${food.map((f,i)=>i>=from?row(f,i):'').join('')}</ul></div>`;
+}
+// Tap a logged food to fix it: the name, calories and protein for one, and how many (halves and quarters too, like ½ a
+// burrito). Save merges it into an identical entry if there is one; 0 removes it. Both have Undo.
+function foodEditor(f,i){
+  return `<li class="fedit" data-fn="${esc(f.n)}"><div class="grow"><input id="fe_n" maxlength="60" value="${esc(f.n)}" aria-label="Food name">
+    <div class="row fe3"><label class="f">Calories (each)<input id="fe_c" type="number" inputmode="numeric" value="${f.c}"></label><label class="f">Protein g (each)<input id="fe_p" type="number" inputmode="decimal" step="0.1" value="${f.p}"></label><label class="f">How many<input id="fe_q" type="number" inputmode="decimal" step="0.5" min="0" value="${f.q||1}"></label></div>
+    <div class="row" style="margin-top:8px"><button class="small primary" data-act="fesave" data-i="${i}">Save</button><button class="small" data-act="fedel" data-i="${i}">Remove</button><button class="small link" data-act="fex">Cancel</button></div></div></li>`;
+}
+// Save the food editor: q is rounded to quarters; 0 or less removes the food.
+function saveFoodEdit(k,i){
+  const before=dayDoc(k),d=dayDoc(k),f=d.food[i];S.fedit=null;if(!f)return;
+  const n=String($('#fe_n').value||'').trim().slice(0,60)||f.n,c=Math.max(0,Math.round(+$('#fe_c').value||0)),p=Math.max(0,r1(+$('#fe_p').value||0)),q=Math.round((+$('#fe_q').value||0)*4)/4;
+  if(q<=0){d.food.splice(i,1);putDay(k,d);undoDay(k,before,f.n);return}
+  Object.assign(f,{n,c,p,q});
+  const j=d.food.findIndex((g,x)=>x!==i&&sameFood(g,f));if(j>=0){d.food[j].q=(d.food[j].q||1)+q;d.food.splice(i,1)}
+  if(JSON.stringify(d.food)===JSON.stringify(before.food))return;
+  putDay(k,d);toast(`Updated ${n}`,()=>putDay(k,before));
 }
 // The six food buttons on Today. Once you've saved your own quick-add list, those foods always come first (the ones you
 // log most, and around this time of day, lead) and foods you log often fill any spots left. Until then the starter
