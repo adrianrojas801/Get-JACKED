@@ -299,3 +299,5 @@ details.pday summary::-webkit-details-marker{display:none}
 .pbtns button.qx{color:var(--bad)}
 #auth .ok{color:var(--good);font-size:13px}
 #flog>.row{margin:16px 0 8px}
+.card h3.good{color:var(--good)}.card h3.warn{color:var(--warn)}
+.lwlist li{padding:7px 0}.lwset{font-variant-numeric:tabular-nums;white-space:nowrap}

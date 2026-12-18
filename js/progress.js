@@ -127,12 +127,16 @@ function viewProgress(){
   const sections={body:()=>body,lifts:()=>names.length?h+recordsCard(names):`<div class="card"><p class="muted" style="margin:0">Log a workout to see your lifts here.</p></div>`,friends:()=>h2hCard()+boardCard()},sec=sections[S.psec]?S.psec:(names.length?'lifts':'body');
   return `<div class="seg" role="tablist">${[['body','Body'],['lifts','Lifts'],['friends','Friends']].map(([v,l])=>`<button role="tab" aria-selected="${v===sec}" class="${v===sec?'on':''}" data-act="psec" data-v="${v}">${l}</button>`).join('')}</div>`+sections[sec]();
 }
-// Which lifts set a new best in the last 7 days, and which have stalled.
+// Which lifts set a new best in the last 7 days, and which have stalled: one lift per row, the best set on the right.
 function liftsWeekCard(td){
   const {up,stuck}=liftsMoved(addDays(td,-7),td);
   if(!up.length&&!stuck.length)return '';
-  return `<div class="card"><h2>Lifts this week</h2>${up.length?`<p style="margin:0 0 6px"><span class="good">New bests:</span> ${up.map(esc).join(', ')}</p>`:'<p class="muted" style="margin:0 0 6px">No new bests in the last 7 days.</p>'}
-    ${stuck.length?`<p style="margin:0"><span class="warn">Stalled 2+ weeks:</span> ${stuck.map(esc).join(', ')}. Take about 10% off these and build back up.</p>`:''}</div>`;
+  const row=(n,v)=>`<li><div class="grow">${esc(n)}</div>${v?`<b class="lwset">${esc(v)}</b>`:''}</li>`;
+  let h=`<div class="card"><h2>Lifts this week</h2>`;
+  h+=up.length?`<h3 class="good">New bests · ${up.length}</h3><ul class="list lwlist">${up.map(x=>{const i=x.lastIndexOf(' ');return row(x.slice(0,i),x.slice(i+1))}).join('')}</ul>`
+    :'<p class="muted" style="margin:0">No new bests in the last 7 days.</p>';
+  if(stuck.length)h+=`<h3 class="warn">Stalled 2+ weeks · ${stuck.length}</h3><div class="muted" style="margin:-4px 0 4px">Take about 10% off and build back up.</div><ul class="list lwlist">${stuck.map(n=>row(n)).join('')}</ul>`;
+  return h+`</div>`;
 }
 // ---------- focus muscles (from the person's own goals) ----------
 // The owner's stated goal was more chest, shoulders and arms. Front delts are left out: pressing already covers them.
