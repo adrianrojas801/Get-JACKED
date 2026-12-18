@@ -75,7 +75,7 @@ function viewProgress(){
   const ws=weightSeries();
   let h=`<div class="card">${titled('bw','Bodyweight',`Dots are daily weigh-ins and the line is the 7-day average. The trend is a line fitted through the last 4 weeks of weigh-ins (or since your last calorie change), so a salty meal or a big workout doesn't move it. ${goalOf()==='bulk'?'The goal for this bulk is':'Your goal weight is'} ${t.goal} lbs. Weigh in the morning, after the bathroom and before eating.`)}<div class="kpis" style="margin-top:10px"><div class="kpi"><b>${A?r1(A):'–'}</b><span>7-day avg (lbs)</span></div><div class="kpi"><b>${tr.ch!=null?(tr.ch>=0?'+':'')+r1(tr.ch):'–'}</b><span>trend (lbs/week)</span></div></div>
     <p style="margin:10px 0 6px">${verdict}</p>${adj}${eta?`<p class="muted" style="margin:8px 0 0">${eta}</p>`:''}
-    ${chart([{pts:ws.dots,color:'var(--muted)',dots:true},{pts:ws.avgp,color:'var(--accent)'}],{goal:t.goal,xl:[short(ws.start),short(ws.end)]})}
+    ${chart([{pts:ws.dots,color:'var(--muted)',dots:true},{pts:ws.avgp,color:'var(--accent)'}],{goal:t.goal,xl:[short(ws.dots.length?addDays(ws.start,ws.dots[0][0]):ws.start),short(ws.end)]})}
     </div>`;
   h=(S.showCheckin?checkinCard(false):lastWeekLogged()?`<button class="small" data-act="checkshow" style="margin:4px 0">Last week’s check-in</button>`:'')+h+phaseCard();
   // nutrition & habits (last 7 full days)
@@ -279,7 +279,7 @@ function photosCard(){
 
 // ---------- measurements ----------
 // Tape measurements every 2 weeks, kept on the day's log next to weight. Waist is the check on fat; the rest show where size is going.
-const MEAS=[['chest','Chest','around the nipple line'],['shoulders','Shoulders','around the widest point'],['arm','Arm','flexed, around the peak'],['waist','Waist','at belly button']];
+const MEAS=[['chest','Chest','nipple line'],['shoulders','Shoulders','widest point'],['arm','Arm','flexed peak'],['waist','Waist','belly button']];
 const measDays=()=>Object.values(S.days).filter(d=>d&&MEAS.some(([f])=>num(d[f]))).sort((a,b)=>a.date.localeCompare(b.date));
 const measDue=()=>{const ds=measDays();return !ds.length||daysBetween(ds[ds.length-1].date,today())>=14};
 function measCard(){
@@ -287,9 +287,10 @@ function measCard(){
   if(!ds.length)return '';
   let h=`<div class="card"><h2>Measurements</h2>`;
   if(!ds.length)return h+`<p class="muted" style="margin:0">Measure your chest, shoulders, arm and waist every 2 weeks (on the Today tab, under Body). This shows whether the weight is going where you want it.</p></div>`;
-  const rows=MEAS.map(([f,l])=>{const xs=ds.filter(d=>num(d[f]));if(!xs.length)return '';const a=num(xs[0][f]),b=num(xs[xs.length-1][f]),ch=r1(b-a);
-    return `<tr><td>${l}</td><td>${a}"</td><td>${b}"</td><td class="${f==='waist'?'':ch>0?'good':''}">${xs.length>1?(ch>=0?'+':'')+ch+'"':'–'}</td></tr>`}).join('');
-  h+=`<table class="simple"><tr><th></th><th>${short(ds[0].date)}</th><th>${short(ds[ds.length-1].date)}</th><th>Change</th></tr>${rows}</table>`;
+  // One measuring day so far: one column. After that: first, latest and the change.
+  const one=ds.length===1,rows=MEAS.map(([f,l])=>{const xs=ds.filter(d=>num(d[f]));if(!xs.length)return '';const a=num(xs[0][f]),b=num(xs[xs.length-1][f]),ch=r1(b-a);
+    return one?`<tr><td>${l}</td><td>${b}"</td></tr>`:`<tr><td>${l}</td><td>${a}"</td><td>${b}"</td><td class="${f==='waist'?'':ch>0?'good':''}">${xs.length>1?(ch>=0?'+':'')+ch+'"':'–'}</td></tr>`}).join('');
+  h+=`<table class="simple"><tr><th></th>${one?`<th>${short(ds[0].date)}</th>`:`<th>${short(ds[0].date)}</th><th>${short(ds[ds.length-1].date)}</th><th>Change</th>`}</tr>${rows}</table>`;
   const up=MEAS.filter(([f])=>f!=='waist').map(([f,l])=>{const xs=ds.filter(d=>num(d[f]));return xs.length>1?[l,num(xs[xs.length-1][f])-num(xs[0][f])]:null}).filter(x=>x&&x[1]>=0.2);
   if(up.length)h+=`<p class="good" style="margin:8px 0 0">${up.map(x=>x[0]).join(', ')} ${up.length>1?'are':'is'} growing.</p>`;
   return h+`<div class="muted" style="margin-top:6px">${measDue()?'A new measurement is due. Log it on Today under Body.':'Next measurement: '+short(addDays(ds[ds.length-1].date,14))+'.'}</div></div>`;
@@ -343,10 +344,10 @@ function recordsCard(names){
 
 function goalNotes(){
   const g=goalOf();
-  if(isLegacy()&&g==='bulk')return '<li>Gain 0.25–0.5 lb a week (7-day average).</li><li>Bulk to about 173 lbs, then do a 6–8 week mini-cut at about 400–500 cal under maintenance.</li><li>Long-term target is about 175 lbs at your current leanness.</li>';
-  if(g==='cut')return '<li>Lose 0.5–1% of body weight a week (7-day average).</li><li>Keep protein high and lift heavy to hold on to muscle.</li><li>At your goal, add back about 150 cal a week to find maintenance.</li>';
-  if(g==='maintain')return '<li>Keep your 7-day average within a pound of the start.</li><li>Hit protein and keep beating your lifts: muscle still grows, just slower.</li>';
-  return '<li>Gain 0.25–0.5 lb a week (7-day average).</li><li>Waist up more than 1 inch per 8 lbs? Ease calories back.</li>';
+  if(isLegacy()&&g==='bulk')return '<li>Gain 0.25–0.5 lb a week (the 4-week trend on Progress).</li><li>Bulk to about 173 lbs, then do a 6–8 week mini-cut at about 400–500 cal under maintenance.</li><li>Long-term target is about 175 lbs at your current leanness.</li>';
+  if(g==='cut')return '<li>Lose 0.5–1% of body weight a week (the 4-week trend on Progress).</li><li>Keep protein high and lift heavy to hold on to muscle.</li><li>At your goal, add back about 150 cal a week to find maintenance.</li>';
+  if(g==='maintain')return '<li>Keep your weight steady: the 4-week trend on Progress near zero.</li><li>Hit protein and keep beating your lifts: muscle still grows, just slower.</li>';
+  return '<li>Gain 0.25–0.5 lb a week (the 4-week trend on Progress).</li><li>Waist up more than 1 inch per 8 lbs? Ease calories back.</li>';
 }
 function genericFood(){
   const g=goalOf();
