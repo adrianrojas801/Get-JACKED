@@ -118,6 +118,19 @@ async def main():
             return tgt('Dips')""")
         check(r["stall"] is None, "Every planned set at the top of the range isn't a stall: the next step is more weight")
 
+        # ---- program suggestions for someone lifting under a year ----
+        r = await run("""const keep=clone(S.settings);S.workouts={};S.settings=Object.assign(clone(keep),{profile:{exp:'new',goal:'cut'},program:buildProgram({days:3,exp:'new'}),focus:['glutes','biceps','triceps','sdelt']});
+            const sg=suggestions(),s2=clone(S.settings);sg.forEach(x=>x.apply(s2));
+            const maxS=Math.max(...Object.values(s2.program.days).flatMap(d=>d.ex.map(e=>e.s))),maxEx=Math.max(...Object.values(s2.program.days).map(d=>d.ex.length));
+            S.settings=keep;return {n:sg.length,maxS,maxEx,texts:sg.map(x=>x.text)}""")
+        check(r["n"] > 0 and r["maxS"] <= 3 and r["maxEx"] <= 7,
+              "Suggestions for someone lifting under a year keep to 3 sets an exercise and 7 exercises a day")
+
+        # ---- week strip ----
+        r = await run("""const keep=clone(S.settings);S.workouts={};S.days={};S.settings=Object.assign(clone(keep),{since:today(),program:Object.assign(clone(keep.program),{sched:['a','a','a','a','a','a','a']})});
+            const h=weekStrip(today());S.settings=keep;return (h.match(/class="wd miss/g)||[]).length""")
+        check(r == 0, "Days before you started aren't shown as missed workouts")
+
         # ---- workout summary ----
         r = await run("""set_history([[7,'Chest press machine',[[150,12],[150,12],[150,10]]],[7,'Cable lateral raise',[[12.5,15],[12.5,15],[12.5,15]]],[0,'Chest press machine',[[150,12],[150,12],[150,11]]]]);
             return summary(S.workouts[D(0)+'_a'],D(0)+'_a').replace(/<[^>]+>/g,' ')""")

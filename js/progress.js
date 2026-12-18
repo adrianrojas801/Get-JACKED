@@ -213,12 +213,17 @@ const planHas=n=>Object.values(PROG().days).some(d=>d.ex.some(e=>sameLift(e.n,n)
 function suggestions(){
   const out=[],prog=PROG(),plan=plannedSets(),skip=cfg().skipSug||{},wk=weekStart(today()),active=prog.order.filter(k=>prog.sched.includes(k)&&dayOf(k));
   const add=s=>{if(skip[s.id]!==wk)out.push(s)};
+  // People lifting under a year keep to 3 sets an exercise and 7 exercises a day (the program rules), so a suggestion
+  // never takes them past that; others go up to 4 sets on one exercise before a new lift is suggested.
+  // `more` counts lifts already suggested for a day, so two suggestions together still fit.
+  const isNew=(cfg().profile||{}).exp==='new',maxS=isNew?3:4,more={},len=k=>dayOf(k).ex.length+(more[k]||0),roomy=k=>!isNew||len(k)<7;
   for(const m of focusList()){const have=plan[m]||0;if(have>=SETS_LO)continue;
-    let best=null;for(const k of active)dayOf(k).ex.forEach((e,i)=>{if(mainLiftOf(m)(e.n)&&e.s<5&&(!best||e.s<best.e.s))best={k,i,e}});
+    let best=null;for(const k of active)dayOf(k).ex.forEach((e,i)=>{if(mainLiftOf(m)(e.n)&&e.s<maxS&&(!best||e.s<best.e.s))best={k,i,e}});
     const why=`${MUS_NAME[m]} is a focus, but your plan gives it ${r1(have)} sets a week.`;
     if(best)add({id:'set:'+m,text:`Add a set of ${best.e.n} on ${titleOf(best.k)}`,why,apply:s=>{s.program.days[best.k].ex[best.i].s++}});
-    else if(MOVES[m]&&active.length){const mv=MOVES[m].find(x=>!planHas(x[0]))||MOVES[m][0],k=active.slice().sort((a,b)=>dayOf(a).ex.length-dayOf(b).ex.length)[0];
-      add({id:'add:'+m,text:`Add ${mv[0]} (3 × ${mv[1]}) to ${titleOf(k)}`,why:`${MUS_NAME[m]} is a focus, but nothing in your plan trains it directly.`,apply:s=>{s.program.days[k].ex.push({n:mv[0],s:3,r:mv[1],rest:mv[2]})}})}}
+    else{const mv=(MOVES[m]||[]).find(x=>!planHas(x[0])),k=active.filter(roomy).sort((a,b)=>len(a)-len(b))[0];
+      if(mv&&k&&skip['add:'+m]!==wk)more[k]=(more[k]||0)+1;
+      if(mv&&k)add({id:'add:'+m,text:`Add ${mv[0]} (3 × ${mv[1]}) to ${titleOf(k)}`,why:`${MUS_NAME[m]} is a focus, but your plan gives it ${r1(have)} sets a week.`,apply:s=>{s.program.days[k].ex.push({n:mv[0],s:3,r:mv[1],rest:mv[2]})}})}}
   for(const n of new Set(active.flatMap(k=>dayOf(k).ex.map(e=>e.n)))){
     // Stuck now, and no new best in 6+ weeks: the back-off didn't get it going, so a similar move might.
     const st=stallOf(n),mm=musFor(n);if(!st||!mm||daysBetween(st.best,today())<42)continue;
@@ -394,7 +399,7 @@ function submitIntake(){
   if(!p.sex||!p.age||!p.ft||!p.weight||!p.goal)return err('Fill in sex, age, height, weight and goal.');
   if(p.age<13||p.age>90||p.ft<4||p.ft>7||p.inch>11||p.weight<80||p.weight>450)return err('Check your age, height and weight.');
   const t=calcTargets(p),s=clone(cfg()),redo=!!S.redo;
-  Object.assign(s,{profile:p,program:buildProgram(p),cal:t.cal,pro:t.pro,goal:t.goal});
+  Object.assign(s,{profile:p,program:buildProgram(p),cal:t.cal,pro:t.pro,goal:t.goal});if(!s.since)s.since=today();
   if(!Array.isArray(s.presets))s.presets=clone(STARTER_PRESETS);
   if(!Array.isArray(s.foodGroups))s.foodGroups=NEW_GROUPS.slice();
   const ext={};for(const [id,k] of [['in_routine','routine'],['in_focus','focus'],['in_injury','injuries'],['in_when','when'],['in_foods','foods']]){const v=g(id).trim();if(v)ext[k]=v.slice(0,3000)}
