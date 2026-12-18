@@ -13,6 +13,7 @@ const SEARCH = (Deno.env.get("FOOD_SEARCH") ?? "on") !== "off";
 const MAX_SEARCHES = 5;
 const DAILY_LIMIT = Number(Deno.env.get("FOOD_DAILY_LIMIT") ?? "20");
 const MAX_IMAGE_CHARS = 2_800_000; // about 2 MB of JPEG as base64
+const MAX_IMAGES = 3; // photos for one meal; the app shrinks each to about 150 KB first
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -73,9 +74,12 @@ Deno.serve(async (req) => {
 
   const note = typeof body.note === "string" ? body.note.slice(0, 500) : "";
   const who = typeof body.who === "string" ? body.who.slice(0, 300) : "";
-  const image = typeof body.image === "string" ? body.image : "";
-  if (!note && !image) return json({ error: "empty" }, 400);
-  if (image.length > MAX_IMAGE_CHARS || (image && !/^[A-Za-z0-9+/=]+$/.test(image))) return json({ error: "image_rejected" }, 400);
+  // Up to MAX_IMAGES photos for one meal (e.g. the plate and its label). Older apps send one as `image`.
+  const images: string[] = Array.isArray(body.images)
+    ? body.images.filter((x: unknown) => typeof x === "string" && x).slice(0, MAX_IMAGES)
+    : typeof body.image === "string" && body.image ? [body.image] : [];
+  if (!note && !images.length) return json({ error: "empty" }, 400);
+  if (images.some((x) => x.length > MAX_IMAGE_CHARS || !/^[A-Za-z0-9+/=]+$/.test(x))) return json({ error: "image_rejected" }, 400);
 
   // Act as the caller, so the usage counter is theirs and row-level security applies.
   const sb = createClient(
@@ -88,10 +92,13 @@ Deno.serve(async (req) => {
   if (!allowed) return json({ error: "rate_limited" }, 429);
 
   const content: unknown[] = [];
-  if (image) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } });
+  for (const data of images) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } });
+  const seen = images.length > 1
+    ? `The ${images.length} images are all of one meal: its food, a receipt, an order screen, or a nutrition label. Count each food once, even if it shows in more than one image.`
+    : images.length ? "The image shows their food, a receipt, an order screen, or a nutrition label." : "There is no image; use only the note.";
   content.push({
     type: "text",
-    text: `${RULES}\n\nAbout the person: ${who || "(not given)"}\n${image ? "The image shows their food, a receipt, an order screen, or a nutrition label." : "There is no image; use only the note."}\nTheir note: "${note.replace(/"/g, "'") || "(none)"}"`,
+    text: `${RULES}\n\nAbout the person: ${who || "(not given)"}\n${seen}\nTheir note: "${note.replace(/"/g, "'") || "(none)"}"`,
   });
 
   // force: make the model answer with record_estimate right away (used when it answered in plain text instead). Web search

@@ -35,8 +35,8 @@ app.addEventListener('input',e=>{
 app.addEventListener('change',e=>{
   const el=e.target,ds=el.dataset;
   if(el.id==='photofile'){const f=el.files&&el.files[0];if(f)addPhoto(f,POSES.some(p=>p[0]===S.pose)?S.pose:'front');return}
-  if(el.id==='camfile'||el.id==='camretake'){const f=el.files&&el.files[0];if(f){if(S.snapUrl){try{URL.revokeObjectURL(S.snapUrl)}catch(x){}}S.snapFile=f;try{S.snapUrl=URL.createObjectURL(f)}catch(x){S.snapUrl=null}if(el.id==='camfile')S.snapTxt='';S.snap=null;S.sheet='cam';render()}return}
-  if(el.id==='snapfile'){const f=el.files&&el.files[0];if(f){if(S.snapUrl){try{URL.revokeObjectURL(S.snapUrl)}catch(x){}}S.snapFile=f;try{S.snapUrl=URL.createObjectURL(f)}catch(x){S.snapUrl=null}S.snap=null;render()}return}
+  if(el.id==='camfile'||el.id==='camretake'){const f=el.files&&el.files[0];if(f){setSnaps([f]);if(el.id==='camfile')S.snapTxt='';S.snap=null;S.sheet='cam';render()}return}
+  if(el.id==='snapfile'){const fs=Array.from(el.files||[]);if(fs.length){setSnaps(fs,true);S.snap=null;render()}el.value='';return}
   if(ds.push){pushHour(ds.push,+el.value);return}
   if(ds.pushn){pushToggle(ds.pushn,el.checked);return}
   if(el.id==='acboard'){setSharing(el.checked);return}
@@ -105,7 +105,7 @@ app.addEventListener('click',e=>{
   else if(act==='fedel'){const before=dayDoc(S.dk),d=dayDoc(S.dk),f=d.food[i];S.fedit=null;if(f){d.food.splice(i,1);putDay(S.dk,d);undoDay(S.dk,before,f.n)}render()}
   else if(act==='fq'){S.fedit=null;const before=dayDoc(S.dk),d=dayDoc(S.dk);const f=d.food[i];if(!f)return;f.q=(f.q||1)+(+ds.v);const gone=f.q<=0;if(gone)d.food.splice(i,1);putDay(S.dk,d);refreshFood(d,gone?null:f.n);if(gone)undoDay(S.dk,before,f.n)}
   else if(act==='snap'){if(!(S.snap&&S.snap.busy))runSnap()}
-  else if(act==='snapclear'){if(S.snapUrl){try{URL.revokeObjectURL(S.snapUrl)}catch(x){}}S.snapUrl=null;S.snapFile=null;render()}
+  else if(act==='snapdrop'){dropSnap(i);S.snap=null;render()}
   else if(act==='snapdel'){if(S.snap&&S.snap.items){S.snap.items.splice(i,1);render()}}
   else if(act==='snapcancel'||act==='camx'){clearSnap();if(S.sheet==='cam')S.sheet=null;render()}
   else if(act==='snapadd'){const items=(S.snap&&S.snap.items||[]).filter(x=>String(x.n).trim());if(!items.length)return;

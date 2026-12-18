@@ -76,7 +76,9 @@ label.btn{display:inline-block;border:1px solid var(--line);background:var(--chi
 .handle{touch-action:none;cursor:grab;padding:6px 10px;font-size:22px;line-height:1;color:var(--muted);user-select:none;-webkit-user-select:none}
 .ritem{transition:background .15s}
 .ritem.dragging{background:var(--card);border-radius:var(--r-sm);box-shadow:0 8px 24px rgba(0,0,0,.18)}
-.snapimg{width:48px;height:48px;object-fit:cover;border-radius:var(--r-sm);border:1px solid var(--line)}
+.snapimg{width:48px;height:48px;object-fit:cover;border-radius:var(--r-sm);border:1px solid var(--line);display:block}
+.snapwrap{position:relative;display:inline-block}
+button.snapx{position:absolute;top:-8px;right:-8px;width:24px;height:24px;min-width:0;min-height:0;padding:0;border-radius:50%;font-size:12px;line-height:1;background:var(--card);border:1px solid var(--line)}
 .snaprow{display:grid;grid-template-columns:minmax(0,1fr) 64px 56px 44px 32px;gap:4px;align-items:center;margin-top:6px}
 .snaprow input{padding:6px;font-size:15px;min-width:0;width:100%}
 .muted{color:var(--muted);font-size:13px}
