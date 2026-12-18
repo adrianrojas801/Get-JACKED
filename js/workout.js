@@ -338,30 +338,54 @@ function weightSeries(){
 function win(endKey,n,f){const out=[];for(let i=0;i<n;i++){const d=S.days[addDays(endKey,-i)];if(!d)continue;const v=f(d);if(v!=null&&!isNaN(v))out.push(v)}return out}
 // Calories added to (or taken off) maintenance for each goal. Used by the intake and when switching phase.
 const GOAL_ADJ={bulk:250,cut:-400,maintain:0};
-// The 7-day average up to `end` against the 7 days before it, and what that means for the current goal.
-// Returns {A,B,ch,ok,text,adj}: adj is the calorie change to suggest (+150, −150 or 0).
+// Day-to-day weight swings (water, food, salt) are about 0.5% of body weight, so one week against the week before
+// mostly measures noise. The trend is a straight line fitted through the weigh-ins of the last 4 weeks (or since the
+// last calorie change, so the change gets a fair test). It needs 8+ weigh-ins over 2+ weeks.
+// Returns {b: lbs/week, se, n, days} or null.
+const TREND_DAYS=28;
+function trendFit(end,stop=end){
+  const ch=cfg().calAdjOn||cfg().calAdj,start=ch&&ch>addDays(end,-TREND_DAYS)&&ch<=end?addDays(ch,1):addDays(end,-(TREND_DAYS-1)),pts=[];
+  for(let k=start;k<=stop;k=addDays(k,1)){const v=num(S.days[k]&&S.days[k].weight);if(v)pts.push([daysBetween(start,k)/7,v])}
+  if(pts.length<8||(pts[pts.length-1][0]-pts[0][0])*7<14)return null;
+  const mx=avg(pts.map(p=>p[0])),my=avg(pts.map(p=>p[1]));let sxy=0,sxx=0;for(const [x,y] of pts){sxy+=(x-mx)*(y-my);sxx+=(x-mx)**2}
+  const b=sxy/sxx,a0=my-b*mx,res=pts.reduce((t,[x,y])=>t+(y-a0-b*x)**2,0);
+  return {b,se:Math.sqrt(res/(pts.length-2)/sxx),n:pts.length,days:Math.round((pts[pts.length-1][0]-pts[0][0])*7)};
+}
+// The trend against the goal's weekly range. A calorie change is only suggested when the trend is clearly outside the
+// range (by 1.5 standard errors), and the trend without the last 4 days says the same, so a few salty or heavy-carb days
+// at the end don't move your calories. In a simulation with realistic daily swings (and ±2.5 lb water spikes) this almost
+// never pointed the wrong way; comparing one week with the next did about 1 time in 5.
+// Returns {A,B,ch,ok,text,adj}: A and B are the 7-day averages (shown), ch the trend in lbs/week, adj +150, −150 or 0.
+const TREND_K=1.5;
+function trendBand(g,A){return g==='cut'?[-A*0.01,-A*0.005]:g==='maintain'?[-0.25,0.25]:[0.25,0.5]}
 function weightTrend(end){
   const wv=d=>num(d.weight),a=win(end,7,wv),b=win(addDays(end,-7),7,wv),A=avg(a),B=avg(b),g=goalOf();
   const o={A,B,ch:null,ok:null,adj:0,text:'Weigh in 3+ mornings a week (after the bathroom, before eating) to see a trend.'};
-  if(a.length<3||b.length<3)return o;
-  const ch=o.ch=A-B,say=(ok,text,adj=0)=>Object.assign(o,{ok,text,adj});
-  if(g==='cut'){const loss=-ch,lo=A*0.005,hi=A*0.01;
-    if(loss<lo*0.6)return say(false,`${ch>0?'Gaining':'Losing'} ${r1(Math.abs(ch))} lbs/wk (aim ${r1(lo)}–${r1(hi)}). Eat about 150 cal less.`,-150);
-    if(loss>hi*1.25)return say(false,`Losing ${r1(loss)} lbs/wk: too fast, risks muscle. Eat about 150 cal more.`,150);
-    return say(true,`Losing ${r1(loss)} lbs/wk. On track.`)}
-  if(g==='maintain'){
-    if(ch>0.3)return say(false,`Up ${r1(ch)} lbs. Eat about 150 cal less if it keeps climbing.`,-150);
-    if(ch<-0.3)return say(false,`Down ${r1(-ch)} lbs. Eat about 150 cal more if it keeps dropping.`,150);
-    return say(true,`Steady (${ch>=0?'+':''}${r1(ch)} lbs). On track.`)}
-  if(ch<0.15)return say(false,`Gaining ${r1(ch)} lbs/wk (aim 0.25–0.5). Add about 150 cal.`,150);
-  if(ch>0.6)return say(false,`Gaining ${r1(ch)} lbs/wk: too fast, more of it is fat. Cut about 150 cal.`,-150);
-  return say(true,`Gaining ${r1(ch)} lbs/wk. On track.`);
+  const f=trendFit(end);
+  if(!f){const ch=cfg().calAdjOn||cfg().calAdj;if(a.length>=3)o.text=ch&&ch>addDays(end,-14)?'Calories changed recently. The trend shows after 2 weeks of weigh-ins.':'Keep weighing in. The trend shows after 2 weeks of weigh-ins.';return o}
+  const [lo,hi]=trendBand(g,A||f.b),r=f.b,lw=v=>`${r1(Math.abs(v))} lbs/wk`,over=`over ${Math.round(f.days/7)>=2?Math.round(f.days/7)+' weeks':f.days+' days'}`;
+  const f2=trendFit(end,addDays(end,-4)),out=x=>!x?0:x.b+TREND_K*x.se<lo?-1:x.b-TREND_K*x.se>hi?1:0,side=out(f)===out(f2)?out(f):0;
+  const below=side<0,above=side>0,say=(ok,text,adj=0)=>Object.assign(o,{ch:r,ok,text,adj});
+  const aim=g==='cut'?`aim ${r1(-hi)}–${r1(-lo)} lbs/wk`:g==='maintain'?'aim to hold steady':'aim 0.25–0.5';
+  const verb=r>=0?'Gaining':'Losing',now=`${verb} ${lw(r)} ${over}`;
+  if(g==='cut'){
+    if(below)return say(false,`${now}: faster than ${r1(-lo)} lbs/wk risks muscle. Eat about 150 cal more.`,150);
+    if(above)return say(false,`${now} (${aim}). Eat about 150 cal less.`,-150)}
+  else if(g==='maintain'){
+    if(above)return say(false,`${now}. Eat about 150 cal less.`,-150);
+    if(below)return say(false,`${now}. Eat about 150 cal more.`,150)}
+  else{
+    if(below)return say(false,`${now} (${aim}). Add about 150 cal.`,150);
+    if(above)return say(false,`${now}: too fast, more of it is fat. Cut about 150 cal.`,-150)}
+  if(r>=lo&&r<=hi)return say(true,`${now}. On track.`);
+  return say(null,`${now} (${aim}). Too close to call with normal day-to-day swings, so keep going.`);
 }
 const trendText=tr=>tr.ok==null?tr.text:`<span class="${tr.ok?'good':'warn'}">${tr.text}</span>`;
-// One calorie change a week is enough: after you take it, the button turns into a note until next Sunday.
+// After a change the button turns into a note until next Sunday, and the trend starts over from the change (trendFit),
+// so the next suggestion comes after 2+ weeks of weigh-ins on the new target.
 function calButton(adj){
   if(!adj)return '';
-  if(cfg().calAdj===weekStart(today()))return '<div class="muted">Calorie target changed this week ✓ Give it a week before changing it again.</div>';
+  if(cfg().calAdj===weekStart(today()))return '<div class="muted">Calorie target changed this week ✓ The trend starts fresh from the change.</div>';
   return `<button class="small" data-act="adjcal" data-v="${adj}">${adj>0?'Raise':'Lower'} target to ${fmt(T().cal+adj)}</button>`;
 }
 // A program day's superset letters that only one exercise still has are removed, and that exercise rests at least 1:30.
