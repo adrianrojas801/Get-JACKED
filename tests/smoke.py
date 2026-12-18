@@ -414,9 +414,24 @@ async def main():
         sent = await page.evaluate("window.__lastEstimate")
         check(await page.input_value("input[data-sn='0'][data-sf=n]") == "Test taco" and sent["note"] == "3 tacos" and "who" in sent and "prompt" not in sent,
               "An estimate comes back for review; the app sends only the note and who is eating")
+        # Gallery: pick several photos at once (the plate and its label); they go in one estimate.
+        px = __import__("base64").b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+        check(await page.get_attribute("#snapfile", "multiple") is not None, "The gallery picker lets you choose several photos")
+        await page.set_input_files("#snapfile", [{"name": n, "mimeType": "image/png", "buffer": px} for n in ("plate.png", "label.png")]); await idle(page, 300)
+        check(await page.locator(".snapwrap").count() == 2 and "add another" in (await page.inner_text(".sheet")).lower(), "Both photos show, with Add another")
+        await page.set_input_files("#snapfile", [{"name": n, "mimeType": "image/png", "buffer": px} for n in ("label.png", "receipt.png", "extra.png")]); await idle(page, 300)
+        check(await page.locator(".snapwrap").count() == 3 and await page.locator("#snapfile").count() == 0, "A photo already added isn't added twice, it stops at 3, and Add hides")
+        await page.click("button[data-act=snapdrop][data-i='2']"); await idle(page, 200)
+        check(await page.locator(".snapwrap").count() == 2, "✕ removes one photo")
+        await page.evaluate("window.__lastEstimate = null")
+        await page.click("button[data-act=snap]"); await until(page, "!!window.__lastEstimate", 3000); await idle(page, 200)
+        sent = await page.evaluate("window.__lastEstimate")
+        check(sent and len(sent.get("images") or []) == 2 and sent.get("image") == sent["images"][0] and sent["note"] == "3 tacos",
+              "Estimate sends every photo in one request (and the first as before, for older servers)")
         await page.click("button[data-act=snapadd]"); await idle(page, 300)
         check(any(f["n"] == "Test taco" and f["q"] == 3 for f in (await page.evaluate(f"window.__docs['days/{ago(0)}']"))["food"]),
               "Adding the estimate logs it")
+        check(await page.evaluate("(S.snaps||[]).length") == 0, "Adding clears the photos")
         check(await page.locator(".sheet").count() == 0, "Adding an estimate closes the Add foods sheet")
         # The camera button on the Food card: photo only, confirm, send, review, add.
         check(await page.locator("#camfile").count() == 1 and "add foods" in (await page.inner_text("#app")).lower(),
@@ -428,7 +443,7 @@ async def main():
               "Taking a photo shows it with Send and Retake, and nothing is sent yet")
         await page.fill("#camnote", "double chicken"); await page.click("button[data-act=snap]"); await until(page, "!!window.__lastEstimate && !!document.querySelector(\"input[data-sn='0'][data-sf=n]\")", 3000)
         sent = await page.evaluate("window.__lastEstimate")
-        check(sent and sent["note"] == "double chicken" and sent.get("image") and await page.is_visible("input[data-sn='0'][data-sf=n]") and not await page.is_visible("#snapsave"),
+        check(sent and sent["note"] == "double chicken" and sent.get("image") and len(sent.get("images") or []) == 1 and await page.is_visible("input[data-sn='0'][data-sf=n]") and not await page.is_visible("#snapsave"),
               "Send sends the photo and the optional one-line note, then the estimate comes back for review")
         check(await page.evaluate("(()=>{const s=document.querySelector('.sheet');return s.scrollWidth<=s.clientWidth})()"), "The estimate review fits the screen without scrolling sideways")
         check(await page.evaluate("JSON.stringify([shortNote('Counted the base bowl plus chicken.'), shortNote('word '.repeat(200)).endsWith('word…'), shortNote('word '.repeat(200)).length<=601])")

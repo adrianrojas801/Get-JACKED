@@ -171,7 +171,7 @@ function camButton(){
 function camSheet(){
   const sn=S.snap||{};
   let h=`<div class="sheet" role="dialog" aria-label="Food photo"><div class="sheethead"><h2>Food photo</h2><div class="row"><button class="small" data-act="camx">Cancel</button></div></div>`;
-  if(S.snapUrl)h+=`<img class="campic" src="${S.snapUrl}" alt="Your food photo">`;
+  if(S.snaps&&S.snaps[0])h+=`<img class="campic" src="${S.snaps[0].url}" alt="Your food photo">`;
   if(!sn.items)h+=`<input id="camnote" maxlength="60" placeholder="Optional note, e.g. double chicken" value="${esc(S.snapTxt||'')}" ${sn.busy?'disabled':''} style="margin-top:10px;width:100%"><div class="row" style="margin-top:10px"><button class="primary grow" data-act="snap" ${sn.busy?'disabled':''}>${sn.busy?'Estimating… (can take ~30 sec)':'Send'}</button>${sn.busy?'':'<label class="btn" for="camretake">Retake</label><input type="file" id="camretake" accept="image/*" capture="environment" hidden>'}</div>`;
   return h+snapResult(sn,false)+`</div>`;
 }
@@ -179,7 +179,9 @@ function snapUI(){
   if(!S.sample||S.sampleOff)return '';
   const sn=S.snap||{};
   let h=`<h3>Snap or describe</h3><div class="muted">${S.imgOK?'A photo of your plate, receipt, order screen or nutrition label, and/or a quick description. You review it before it’s added.':'Describe what you ate. You review it before it’s added.'}</div>`;
-  if(S.imgOK)h+=`<div class="row" style="margin-top:8px"><label class="btn" for="snapfile"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${S.snapFile?'Change photo':'Add photo'}</label><input type="file" id="snapfile" accept="image/*" hidden>${S.snapUrl?`<img class="snapimg" src="${S.snapUrl}" alt="food photo"><button class="small" data-act="snapclear">✕</button>`:''}</div>`;
+  if(S.imgOK){const sn2=S.snaps||[];
+    h+=`<div class="row wrap" style="margin-top:8px">${sn2.length<SNAP_MAX?`<label class="btn" for="snapfile"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${sn2.length?'Add another':'Add photos'}</label><input type="file" id="snapfile" accept="image/*" multiple hidden>`:''}${sn2.map((x,i)=>`<span class="snapwrap"><img class="snapimg" src="${x.url}" alt="food photo ${i+1}"><button class="snapx" data-act="snapdrop" data-i="${i}" aria-label="Remove photo ${i+1}">✕</button></span>`).join('')}</div>`;
+    if(sn2.length>1)h+=`<div class="muted" style="margin-top:4px">${sn2.length} photos go in one estimate, e.g. the plate and its label. Up to ${SNAP_MAX}.</div>`}
   h+=`<textarea id="snaptxt" style="margin-top:8px" placeholder="e.g. Cava bowl, double chicken, brown rice, hummus · or: 2 plates, 6 corn tortillas">${esc(S.snapTxt||'')}</textarea>
    <button class="primary" data-act="snap" style="width:100%;margin-top:6px" ${sn.busy?'disabled':''}>${sn.busy?'Estimating… (can take ~30 sec)':'Estimate'}</button>`;
   return h+snapResult(sn,true);
@@ -192,9 +194,11 @@ function eaterLine(){
 }
 const blobToBase64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(new Error('read'));r.readAsDataURL(b)});
 // Talks to the food-estimate Edge Function. Errors carry a short code that runSnap() turns into plain English.
-const edgeSampler=()=>({async estimate({note,who,image}){
+const edgeSampler=()=>({async estimate({note,who,images}){
   const body={note,who};
-  if(image){try{body.image=await blobToBase64(await shrinkImage(image,1024,0.8))}catch(e){throw {code:'image_rejected'}}}
+  // Every photo is redrawn smaller as a JPEG, which also drops its location and other metadata.
+  if(images&&images.length){try{body.images=[];for(const f of images.slice(0,SNAP_MAX))body.images.push(await blobToBase64(await shrinkImage(f,1024,0.8)))}catch(e){throw {code:'image_rejected'}}
+    body.image=body.images[0]}  // older versions of the function read only this one
   const {data,error}=await SB.functions.invoke('food-estimate',{body});
   if(error){let code='failed';try{code=(await error.context.json()).error||code}catch(e){}throw {code}}
   if(!data||data.error)throw {code:(data&&data.error)||'failed'};
@@ -210,10 +214,11 @@ async function probeEstimates(){
 function shortNote(t,max=600){t=String(t).trim();if(t.length<=max)return t;const cut=t.slice(0,max),end=Math.max(cut.lastIndexOf('. '),cut.lastIndexOf(' '));return cut.slice(0,end>max/2?end+1:max).trim()+'…'}
 async function runSnap(){
   const txt=(S.snapTxt||'').trim();
-  if(!S.snapFile&&!txt){S.snap={err:'Add a photo or a description first.'};render();return}
+  const files=(S.snaps||[]).map(x=>x.f);
+  if(!files.length&&!txt){S.snap={err:'Add a photo or a description first.'};render();return}
   S.snap={busy:true};render();
   try{
-    const r=await S.sample.estimate({note:txt,who:eaterLine(),image:S.snapFile});
+    const r=await S.sample.estimate({note:txt,who:eaterLine(),images:files});
     const items=(r&&Array.isArray(r.items)?r.items:[]).slice(0,15).map(x=>({n:String((x&&x.n)||'Food').slice(0,60),c:Math.max(0,Math.round(+(x&&x.c)||0)),p:Math.max(0,r1(+(x&&x.p)||0)),q:Math.max(1,Math.round(+(x&&x.q)||1))}));
     S.snap={items,note:shortNote((r&&r.note)||'')};
   }catch(e){
@@ -224,4 +229,15 @@ async function runSnap(){
   }
   render();
 }
-function clearSnap(){if(S.snapUrl){try{URL.revokeObjectURL(S.snapUrl)}catch(e){}}S.snapUrl=null;S.snapFile=null;S.snapTxt='';S.snap=null}
+function clearSnap(){setSnaps([]);S.snapTxt='';S.snap=null}
+// Photos for one estimate (S.snaps: [{f, url}]), at most SNAP_MAX. The gallery picker lets you choose several at once,
+// so nothing is added until you tap its checkmark, and photos you deselect there aren't added. The camera gives one.
+const SNAP_MAX=3;
+function setSnaps(files,add){
+  if(!add)for(const x of S.snaps||[]){try{URL.revokeObjectURL(x.url)}catch(e){}}
+  const out=add?(S.snaps||[]).slice():[];
+  for(const f of files||[]){if(out.length>=SNAP_MAX)break;if(out.some(x=>x.f.name===f.name&&x.f.size===f.size&&x.f.lastModified===f.lastModified))continue;
+    let url='';try{url=URL.createObjectURL(f)}catch(e){}out.push({f,url})}
+  S.snaps=out;
+}
+function dropSnap(i){const x=(S.snaps||[])[i];if(!x)return;try{URL.revokeObjectURL(x.url)}catch(e){}S.snaps.splice(i,1)}
