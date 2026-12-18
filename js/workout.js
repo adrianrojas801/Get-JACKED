@@ -390,10 +390,19 @@ function swapTo(w,i,n,always){
   // A superset was paired for the lift that was planned, so a swap turns its group off for today (each lift then rests
   // at least 2:00, like tapping the badge). Swapping back to the planned lift turns it on again.
   if(ex.ss){const off=new Set(w.ssOff||[]);if(slot&&sameLift(slot.n,n))off.delete(ex.ss);else off.add(ex.ss);w.ssOff=[...off];if(!w.ssOff.length)delete w.ssOff}
-  ex.n=n;ex.note='';delete ex.inc;
+  const out=ex.n;ex.n=n;ex.note='';delete ex.inc;
   if(own){ex.r=own.r;ex.rest=own.rest;ex.note=own.note||'';if(num(own.inc)>0)ex.inc=num(own.inc);
     const want=Math.max(1,num(own.s)||ex.sets.length),done=ex.sets.filter(x=>x.d).length;ex.s=want;
     while(ex.sets.length<want)ex.sets.push({w:'',r:'',d:false});
     while(ex.sets.length>Math.max(want,done)&&!ex.sets[ex.sets.length-1].d)ex.sets.pop()}
+  // If the swapped-in lift is also later in today's workout and not started, that copy becomes another lift for the same
+  // muscle that isn't in today's workout (one you've done and that isn't on another day first), so no slot is lost.
+  const j=w.ex.findIndex((x,k)=>k>i&&sameLift(x.n,n)&&!x.sets.some(st=>st.d));
+  if(j>=0){const c=w.ex[j],{mine,more}=swapChoices(c),inProg=x=>planHas(x);
+    const near=(a,b)=>sameLift(a,b)||liftCore(a)===liftCore(b),skip=x=>near(x,out)||(slot&&near(x,slot.n))||w.ex.some(y=>near(y.n,x));
+    const alt=[...mine.filter(x=>!inProg(x)),...more,...mine.filter(inProg)].find(x=>!skip(x));
+    if(alt){const pe=progEx(alt,w.prog);c.n=alt;c.note=pe&&pe.note||'';delete c.inc;if(pe){c.r=pe.r;c.rest=pe.rest;if(num(pe.inc)>0)c.inc=num(pe.inc)}
+      if(c.ss){w.ssOff=[...new Set([...(w.ssOff||[]),c.ss])]}
+      msg=(msg?msg+'. ':'')+`${n} was already later today, so that one is now ${alt}`}}
   return msg;
 }
