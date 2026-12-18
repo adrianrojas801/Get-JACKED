@@ -323,10 +323,12 @@ function isBest(b,name,date,id){const prev=bestOf(liftHistory(name,date,id).filt
 function summary(w,id){
   const vol=volumeOf(w),prs=[];
   for(const e of w.ex){const b=bestSet(e);if(b&&isBest(b,e.n,w.date,id))prs.push(`${e.n} ${b.top}`)}
+  // Compared on the lifts done both times, so a skipped exercise or a swap doesn't read as a big drop.
   const prev=Object.entries(S.workouts).filter(([oid,o])=>oid!==id&&o.prog===w.prog&&o.date<w.date&&trained(o)).sort((a,b)=>b[1].date.localeCompare(a[1].date))[0];
-  const pv=prev?volumeOf(prev[1]):0,dv=pv?Math.round((vol/pv-1)*100):null;
+  const both=o=>({ex:(o.ex||[]).filter(e=>setsDone(e).length&&(o===w?prev[1]:w).ex.some(x=>sameLift(x.n,e.n)&&setsDone(x).length))});
+  const pv=prev?volumeOf(both(prev[1])):0,dv=pv?Math.round((volumeOf(both(w))/pv-1)*100):null;
   const mins=w.t0&&w.t1&&w.t1>w.t0?Math.round((w.t1-w.t0)/6e4):null;
-  return `<div class="banner"><b>Workout finished ✓</b><div>Total volume: ${fmt(vol)} lbs${dv!=null?` (${dv>=0?'+':''}${dv}% vs ${short(prev[1].date)})`:''}${mins&&mins<300?` · ${mins} min`:''}</div>${prs.length?`<div class="good">New bests: ${prs.map(esc).join(', ')}</div>`:''}</div>`;
+  return `<div class="banner"><b>Workout finished ✓</b><div>Total volume: ${fmt(vol)} lbs${dv!=null?` (${dv>=0?'+':''}${dv}% vs ${short(prev[1].date)} on the same lifts)`:''}${mins&&mins<300?` · ${mins} min`:''}</div>${prs.length?`<div class="good">New bests: ${prs.map(esc).join(', ')}</div>`:''}</div>`;
 }
 
 function weightSeries(){

@@ -118,6 +118,11 @@ async def main():
             return tgt('Dips')""")
         check(r["stall"] is None, "Every planned set at the top of the range isn't a stall: the next step is more weight")
 
+        # ---- workout summary ----
+        r = await run("""set_history([[7,'Chest press machine',[[150,12],[150,12],[150,10]]],[7,'Cable lateral raise',[[12.5,15],[12.5,15],[12.5,15]]],[0,'Chest press machine',[[150,12],[150,12],[150,11]]]]);
+            return summary(S.workouts[D(0)+'_a'],D(0)+'_a').replace(/<[^>]+>/g,' ')""")
+        check("+3% vs" in r and "on the same lifts" in r, "The finish summary compares volume on the lifts done both times, so skipping one isn't a big drop")
+
         # ---- rest defaults ----
         r = await run("return Object.values(MOVES).flat().filter(([n,,rest])=>rest<90).map(x=>x[0])")
         check(r == [], "Every move the app adds or swaps in rests at least 90 seconds")

@@ -72,7 +72,7 @@ function bodyCard(k,d){
   const more=[...BODY_MORE.filter(m=>!shown.includes(m)).map(m=>m[1].split(' ')[0].toLowerCase()),...(measOn?[]:['measurements'])].join(', ');
   return `<div class="card"><div class="row between"><h2 style="margin:0">Body</h2><label class="check"><input type="checkbox" data-day="creatine" ${d.creatine?'checked':''}> Creatine</label></div>
     <div class="grid2" style="margin-top:10px">${fld('weight',k===today()?'Weight this morning (lbs)':'Weight (lbs)',lastW)}${fld('steps','Steps','8000','1')}${shown.map(([f,l,ph,st])=>fld(f,l,ph,st)).join('')}</div>
-    ${measOn?`<h3>${k===today()&&measDue()?'Measurement day (every 2 weeks)':'Measurements (in)'}</h3><div class="grid2">${MEAS.map(([f,l,ph])=>fld(f,l,ph)).join('')}</div>`:''}
+    ${measOn?`<h3>${k===today()&&measDue()?'Measurement day (every 2 weeks)':'Measurements (in)'}</h3><div class="grid2">${MEAS.map(([f,l,where])=>fld(f,l,where)).join('')}</div>`:''}
     ${hidden||S.bodyMore||!measOn?`<button class="link" data-act="bodymore" style="margin-top:6px">${S.bodyMore?'Show less':more.charAt(0).toUpperCase()+more.slice(1)}</button>`:''}</div>`;
 }
 // ---------- getting set up ----------
