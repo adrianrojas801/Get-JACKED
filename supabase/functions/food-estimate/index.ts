@@ -63,6 +63,22 @@ const RECORD = {
   },
 };
 
+// The model sometimes passes the items list as a JSON string inside the tool input, at times with stray text after it
+// (seen: `[...]</invoke>`). Read an array, a clean string, or the [...] part of a messy string.
+function readItems(raw: unknown): { n: string; c: number; p: number; q: number }[] {
+  let v: unknown = raw;
+  if (typeof v === "string") {
+    const t = v.trim();
+    try { v = JSON.parse(t); } catch {
+      const a = t.indexOf("["), b = t.lastIndexOf("]");
+      try { v = a >= 0 && b > a ? JSON.parse(t.slice(a, b + 1)) : []; } catch { v = []; }
+    }
+  }
+  return (Array.isArray(v) ? v : [])
+    .map((x: { n?: unknown; c?: unknown; p?: unknown; q?: unknown }) => ({ n: String(x?.n ?? "").slice(0, 80), c: Number(x?.c) || 0, p: Number(x?.p) || 0, q: Number(x?.q) || 1 }))
+    .filter((x) => x.n);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method" }, 405);
@@ -162,14 +178,22 @@ Deno.serve(async (req) => {
     console.error("no_estimate", out?.stop_reason, text.slice(0, 600));
     return json({ error: "invalid_json" }, 502);
   }
-  // The model sometimes passes the items array as a JSON string inside the tool input. Read it either way.
-  let raw: unknown = est.items;
-  if (typeof raw === "string") {
-    try { raw = JSON.parse(raw); } catch { raw = []; }
+  let items = readItems(est.items);
+  if (!items.length && typeof est.items === "string") {
+    // The items came back as text that couldn't be read. Ask once more for a proper list.
+    console.error("items_string", String(est.items).slice(0, 300));
+    messages.push({ role: "assistant", content: out.content });
+    const id = (out?.content ?? []).find((b: Block) => b.type === "tool_use" && b.name === RECORD.name)?.id;
+    messages.push({ role: "user", content: id
+      ? [{ type: "tool_result", tool_use_id: id, is_error: true, content: "items must be an array of objects, not a string. Record the same estimate again." }]
+      : "items must be an array of objects, not a string. Record the same estimate again." });
+    res = await call(messages, search, true);
+    if (res.ok) {
+      const again = await res.json();
+      const est2 = recorded(again);
+      if (est2) { const it2 = readItems(est2.items); if (it2.length) { items = it2; est = est2; out = again; } }
+    }
   }
-  const items = (Array.isArray(raw) ? raw : [])
-    .map((x: { n?: unknown; c?: unknown; p?: unknown; q?: unknown }) => ({ n: String(x?.n ?? "").slice(0, 80), c: Number(x?.c) || 0, p: Number(x?.p) || 0, q: Number(x?.q) || 1 }))
-    .filter((x: { n: string }) => x.n);
   // An empty answer with no reason given is suspicious: log the raw tool input so it can be diagnosed.
   if (!items.length) console.error("empty_estimate", out?.stop_reason, JSON.stringify(est).slice(0, 600));
   return json({ items, note: String(est.note ?? "") });
