@@ -126,7 +126,6 @@ function viewWorkout(){
     h+=`<div class="card"><div class="row between" style="margin-bottom:10px"><h2 style="margin:0">Add exercise</h2><button class="small" data-act="axclose">Cancel</button></div>${addPicker(pk)}<div class="grid3" style="margin-top:8px"><input id="axs" type="number" inputmode="numeric" value="${d.s}" placeholder="sets" aria-label="Sets"><input id="axr" value="${esc(d.r)}" placeholder="reps (8-12)" aria-label="Rep range"><button class="primary" data-act="axadd">Add</button></div></div>`}
   else h+=`<button data-act="axopen" style="width:100%;margin:4px 0">+ Add exercise</button>`;
   h+=cardioCard(w.date);
-  h+=`<div class="card"><label class="f">Session notes<textarea data-wnote="1" placeholder="How it felt, what to change…">${esc(w.note||'')}</textarea></label></div>`;
   h+=`<button class="primary" data-act="finish" style="width:100%;padding:12px">${w.done?'Update finished workout':'Finish workout'}</button>`;
   return h;
 }

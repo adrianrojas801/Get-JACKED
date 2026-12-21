@@ -565,6 +565,7 @@ async def main():
         opts = await page.eval_on_selector_all("#swapsel option", "o => o.map(x => x.value)")
         check("Preacher curl machine" in opts and "Lat pulldown" not in opts and "Cable curl" not in opts and opts[-1] == "__new"
               and not await page.is_visible("#swapname"), "Swap picks from same-muscle lifts, with Other at the end and no typing box until you pick it")
+        check(await page.locator("textarea[data-wnote]").count() == 0 and "Session notes" not in await page.inner_text("#app"), "The workout has no session notes box")
         prev1 = await page.inner_text(".swapprev")
         await page.select_option("#swapsel", "Preacher curl machine"); await idle(page, 150)
         prev2 = await page.inner_text(".swapprev")
