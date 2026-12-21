@@ -29,7 +29,6 @@ app.addEventListener('input',e=>{
   if(ds.sn!=null&&S.snap&&S.snap.items){const x=S.snap.items[+ds.sn];if(x){x[ds.sf]=ds.sf==='n'?el.value:(num(el.value)||0)}return}
   if(ds.day){const d=dayDoc(S.dk);d[ds.day]=el.type==='checkbox'?el.checked:(ds.day==='note'?el.value:num(el.value));putDay(S.dk,d,el.type==='checkbox'?0:700);if(el.type==='checkbox')render();else if(ds.day==='steps')S.needRender=true}
   else if(ds.w!=null&&ds.f){const w=curWorkout();const s=w.ex[+ds.w].sets[+ds.s];s[ds.f]=el.value===''?'':+el.value;putWorkout(w,700);if(ds.f==='w')refreshPlates(w,+ds.w,+ds.s)}
-  else if(ds.wnote){const w=curWorkout();w.note=el.value;putWorkout(w,700)}
   else if(ds.pre!=null){const s=clone(cfg());const ps=clone(presets());const p=ps[+ds.pre];p[ds.pf]=ds.pf==='n'||ds.pf==='g'?el.value:(num(el.value)||0);s.presets=ps;putSettings(s,700)}
 });
 app.addEventListener('change',e=>{
