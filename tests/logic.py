@@ -1,12 +1,11 @@
 """Coaching logic scenarios: targets, stalls, back-offs and other rules, checked against made-up training histories.
 Each scenario builds a history in the page and calls the app's own functions, so the rules in docs/EVIDENCE.md are
 tested the way the app applies them. Runs against tests/mock-supabase.js, like smoke.py."""
-import asyncio, json, os, pathlib, sys
+import asyncio, json, os, sys
 from playwright.async_api import async_playwright
+from webapp import Site
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-MOCK = (ROOT / "tests" / "mock-supabase.js").read_text()
-URL = (ROOT / "index.html").as_uri()
+URL = Site().url
 RESULTS = []
 
 PROGRAM = {"days": {"a": {"t": "A", "ex": [
@@ -49,14 +48,11 @@ async def main():
     errors = []
     async with async_playwright() as p:
         browser = await p.chromium.launch()
-        ctx = await browser.new_context(viewport={"width": 390, "height": 844})
+        ctx = await browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
         seed = {"settings/main": {"cal": 2750, "pro": 160, "goal": 173, "program": PROGRAM}}
         await ctx.add_init_script(f"if(!sessionStorage.getItem('mockdocs'))sessionStorage.setItem('mockdocs',{json.dumps(json.dumps(seed))})")
         page = await ctx.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
-        await page.route("**/vendor/supabase.js", lambda r: r.fulfill(body=MOCK, content_type="text/javascript"))
-        await page.route("https://fonts.googleapis.com/**", lambda r: r.abort())
-        await page.route("https://fonts.gstatic.com/**", lambda r: r.abort())
         await page.goto(URL)
         await page.fill("#lem", "test@example.com"); await page.fill("#lpw", "pw12345678"); await page.click("#lbtn")
         await page.wait_for_function("() => S.loaded && typeof stallOf === 'function'", timeout=10000)

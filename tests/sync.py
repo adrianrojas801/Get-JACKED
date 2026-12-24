@@ -1,12 +1,10 @@
 """Saving, syncing and offline, in a real browser over HTTP: server errors, two devices, live changes, long histories,
 the service worker on a weak signal, and the security headers in vercel.json.
 Supabase is tests/mock-supabase.js. Every scenario has its own browser profile, so they all run at the same time."""
-import asyncio, datetime, functools, http.server, json, os, pathlib, re, sys, threading, time
+import asyncio, datetime, json, os, sys, time
 from playwright.async_api import async_playwright
+from webapp import Site
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-MOCK = (ROOT / "tests" / "mock-supabase.js").read_bytes()
-HEADERS = json.loads((ROOT / "vercel.json").read_text())["headers"]
 TODAY = datetime.date.today()
 RESULTS = []
 ago = lambda n: (TODAY - datetime.timedelta(days=n)).isoformat()
@@ -19,47 +17,6 @@ BASE = {"settings/main": {"cal": 2400, "pro": 150, "goal": 170, "focus": [], "we
 def check(ok, name, detail=""):
     RESULTS.append((bool(ok), name))
     print(("PASS  " if ok else "FAIL  ") + name + (f"\n      {detail}" if detail and not ok else ""), flush=True)
-
-
-class Site(http.server.ThreadingHTTPServer):
-    """The repo as Vercel would serve it, vercel.json's headers included, with the fake Supabase in place of the real one.
-    One per scenario: `down` drops every request, `status` answers with an error, `slow` holds back the paths it lists
-    (seconds), and `version` adds a line to every script, the way a new deploy changes them."""
-    daemon_threads = True
-
-    def __init__(self):
-        super().__init__(("127.0.0.1", 0), functools.partial(Handler, directory=str(ROOT)))
-        self.down, self.status, self.slow, self.version = False, 200, {}, None
-        self.url = f"http://127.0.0.1:{self.server_port}/"
-        threading.Thread(target=self.serve_forever, daemon=True).start()
-
-    def handle_error(self, *a): pass
-
-
-class Handler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *a): pass
-
-    def end_headers(self):
-        for rule in HEADERS:
-            if re.fullmatch(rule["source"], self.path.split("?")[0]):
-                for h in rule["headers"]:
-                    self.send_header(h["key"], h["value"])
-        super().end_headers()
-
-    def do_GET(self):
-        site, path = self.server, self.path.split("?")[0]
-        time.sleep(site.slow.get(path, 0))
-        if site.down:
-            self.close_connection = True; self.connection.close(); return
-        if site.status != 200:
-            return self.send_error(site.status)
-        if not path.endswith(".js"):
-            return super().do_GET()
-        body = MOCK if path == "/vendor/supabase.js" else (ROOT / path[1:]).read_bytes()
-        if site.version and path != "/sw.js":
-            body += f"\n;(window.__v = window.__v || {{}})['{path}'] = {site.version};".encode()
-        self.send_response(200); self.send_header("Content-Type", "text/javascript"); self.send_header("Content-Length", str(len(body)))
-        self.end_headers(); self.wfile.write(body)
 
 
 async def open_app(browser, site, docs=None):
