@@ -72,9 +72,14 @@ function checkinCard(canDismiss){
 function viewProgress(){
   const t=T(),td=today(),wv=d=>num(d.weight);
   const tr=weightTrend(td),A=tr.A,B=tr.B,verdict=trendText(tr),adj=calButton(tr.adj),eta=etaText();
-  const ws=weightSeries();
-  let h=`<div class="card">${titled('bw','Bodyweight',`Dots are daily weigh-ins and the line is the 7-day average. The trend is a line fitted through the last 4 weeks of weigh-ins (or since your last calorie change), so a salty meal or a big workout doesn't move it. ${goalOf()==='bulk'?'The goal for this bulk is':'Your goal weight is'} ${t.goal} lbs. Weigh in the morning, after the bathroom and before eating.`)}<div class="kpis" style="margin-top:10px"><div class="kpi"><b>${A?r1(A):'–'}</b><span>7-day avg (lbs)</span></div><div class="kpi"><b>${tr.ch!=null?(tr.ch>=0?'+':'')+r1(tr.ch):'–'}</b><span>trend (lbs/week)</span></div></div>
+  const wDays=Object.keys(S.days).filter(k=>num(S.days[k].weight)).sort(),span=wDays.length?daysBetween(wDays[0],td)+1:0;
+  // Older weigh-ins get their own ranges; the last 3 months is what the advice is about, so it comes first.
+  const ranges=span>90?[[90,'3 months'],[365,'1 year'],...(span>365?[[span,'All']]:[])]:[],range=ranges.some(x=>x[0]===S.wrange)?S.wrange:90;
+  const ws=weightSeries(Math.min(range,Math.max(span,90))),burn=dailyBurn(td);
+  let h=`<div class="card">${titled('bw','Bodyweight',`Dots are daily weigh-ins and the line is the 7-day average. The trend is a line fitted through the last 4 weeks of weigh-ins (or since your last calorie change), so a salty meal or a big workout doesn't move it. ${goalOf()==='bulk'?'The goal for this bulk is':'Your goal weight is'} ${t.goal} lbs. Weigh in the morning, after the bathroom and before eating.${burn?' What you burn is measured from your own log: the calories you ate, minus what the trend says you stored (about 3,500 a pound). The ± covers the scale’s ups and downs, not food you didn’t log.':''}`)}<div class="kpis" style="margin-top:10px"><div class="kpi"><b>${A?r1(A):'–'}</b><span>7-day avg (lbs)</span></div><div class="kpi"><b>${tr.ch!=null?(tr.ch>=0?'+':'')+r1(tr.ch):'–'}</b><span>trend (lbs/week)</span></div></div>
     <p style="margin:10px 0 6px">${verdict}</p>${adj}${eta?`<p class="muted" style="margin:8px 0 0">${eta}</p>`:''}
+    ${burn?`<p class="muted" style="margin:8px 0 0">You burn about <b>${fmt(burn.cal)}</b> cal a day (±${burn.err}). Your target is ${Math.abs(t.cal-burn.cal)<50?'right at that':`${fmt(Math.abs(t.cal-burn.cal))} ${t.cal>burn.cal?'over':'under'}`}.</p>`:''}
+    ${ranges.length?`<div class="seg" style="margin:12px 0 4px">${ranges.map(([v,l])=>`<button class="${v===range?'on':''}" aria-pressed="${v===range}" data-act="wrange" data-v="${v}">${l}</button>`).join('')}</div>`:''}
     ${chart([{pts:ws.dots,color:'var(--muted)',dots:true},{pts:ws.avgp,color:'var(--accent)'}],{goal:t.goal,xl:[short(ws.dots.length?addDays(ws.start,ws.dots[0][0]):ws.start),short(ws.end)]})}
     </div>`;
   h=(S.showCheckin?checkinCard(false):lastWeekLogged()?`<button class="small" data-act="checkshow" style="margin:4px 0">Last week’s check-in</button>`:'')+h+phaseCard();
@@ -124,7 +129,7 @@ function viewProgress(){
     else{h+=chart([{pts:sess.map((x,i)=>[i,x.v]),color:'var(--accent)'}],{xl:sess.length>1?[short(sess[0].date),short(sess[sess.length-1].date)]:null});
       h+=`<div class="muted">${bw?'Most reps in a set, each session.':'Estimated 1-rep max, best set each session.'}</div><table class="simple" style="margin-top:6px"><tr><th>Date</th><th>Best set</th><th>${bw?'Reps':'Est. 1RM'}</th></tr>${sess.slice(-8).reverse().map(x=>`<tr><td>${short(x.date)}</td><td>${x.top}</td><td>${Math.round(x.v)}</td></tr>`).join('')}</table>`}}
   h+=`</div>`+liftsWeekCard(td);
-  const sections={body:()=>body,lifts:()=>names.length?h+recordsCard(names):`<div class="card"><p class="muted" style="margin:0">Log a workout to see your lifts here.</p></div>`,friends:()=>h2hCard()+boardCard()},sec=sections[S.psec]?S.psec:(names.length?'lifts':'body');
+  const sections={body:()=>body,lifts:()=>names.length?h+recordsCard(names)+historyCard():`<div class="card"><p class="muted" style="margin:0">Log a workout to see your lifts here.</p></div>`,friends:()=>h2hCard()+boardCard()},sec=sections[S.psec]?S.psec:(names.length?'lifts':'body');
   return `<div class="seg" role="tablist">${[['body','Body'],['lifts','Lifts'],['friends','Friends']].map(([v,l])=>`<button role="tab" aria-selected="${v===sec}" class="${v===sec?'on':''}" data-act="psec" data-v="${v}">${l}</button>`).join('')}</div>`+sections[sec]();
 }
 // Reps at the working weight, each session: the chart is total reps at that session's top weight, one line per weight,
@@ -189,6 +194,7 @@ const SOURCES=[
   ['A lift done later in a workout, after another lift for the same muscle, gets fewer reps.','Simão 2012','https://pubmed.ncbi.nlm.nih.gov/22292516/'],
   ['Protein helps up to about 1.6 g per kg (0.7 g per lb) a day; the targets here sit above that.','Morton 2018','https://pubmed.ncbi.nlm.nih.gov/28698222/'],
   ['Day-to-day weight swings about 0.5% of body weight, so calorie advice uses a 4-week trend, not one week.','Khosla 1964','https://doi.org/10.1079/BJN19640022'],
+  ['Weigh-ins over about 4 weeks can show how many calories you really take in, to within about 300 a day.','Hall 2011','https://pmc.ncbi.nlm.nih.gov/articles/PMC3127505'],
   ['Supersets save time without losing volume, especially when they pair opposing muscles.','Zhang 2025','https://doi.org/10.1007/s40279-025-02176-8']];
 
 // ---------- program suggestions (the plan adapts; you approve each change) ----------
@@ -364,6 +370,51 @@ function recordsCard(names){
   const wk=addDays(today(),-7),show=S.recAll?rows:rows.slice(0,6);
   return `<div class="card"><h2>Records</h2><table class="simple"><tr><th>Lift</th><th>Best set</th><th>Date</th></tr>${show.map(({n,b})=>`<tr><td>${esc(n)}</td><td>${b.top}</td><td>${short(b.date)}${b.date>wk?' <span class="tag">new</span>':''}</td></tr>`).join('')}</table>
     ${rows.length>6?`<button class="small" data-act="recall" style="margin-top:8px">${S.recAll?'Show fewer':`Show all ${rows.length}`}</button>`:''}</div>`;
+}
+// ---------- history ----------
+// Every workout you've logged, one month at a time. Tap a day for its sets; Open goes to that workout, to fix or add to it.
+function historyCard(){
+  const days=trainedDates();if(!days.size)return '';
+  const now=today().slice(0,7),first=[...days].sort()[0].slice(0,7),m=S.hMonth&&S.hMonth>=first&&S.hMonth<=now?S.hMonth:now;
+  const a=parseKey(m+'-01'),len=new Date(a.getFullYear(),a.getMonth()+1,0).getDate(),name=a.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  const keys=Array.from({length:len},(_,i)=>m+'-'+pad(i+1)),n=keys.filter(k=>days.has(k)).length,sel=S.hDay&&S.hDay.startsWith(m)&&days.has(S.hDay)?S.hDay:null;
+  const nav=(v,off)=>`<button class="small" data-act="hmonth" data-m="${m}" data-v="${v}" ${off?'disabled':''} aria-label="${v<0?'Previous':'Next'} month">${v<0?'◀':'▶'}</button>`;
+  let h=`<div class="card"><h2>History</h2><div class="row between" style="margin:10px 0 6px">${nav(-1,m<=first)}<div style="text-align:center"><b>${name}</b><div class="muted">${n} workout${n===1?'':'s'}</div></div>${nav(1,m>=now)}</div>
+    <div class="cal">${DAYNAMES.map(d=>`<i aria-hidden="true">${d[0]}</i>`).join('')}${'<span></span>'.repeat(a.getDay())}${keys.map((k,i)=>days.has(k)
+      ?`<button class="${k===sel?'sel':''}" data-act="hday" data-d="${k}" aria-pressed="${k===sel}" aria-label="${nice(k)}, ${esc(sessionsOn(k).map(([,w])=>w.title||titleOf(w.prog)).join(' and '))}">${i+1}</button>`
+      :`<span class="${k===today()?'now':''}">${i+1}</span>`).join('')}</div>`;
+  if(!sel)return h+(n?'<div class="muted" style="margin-top:8px">Tap a day to see its sets.</div>':'')+'</div>';
+  for(const [id,w] of sessionsOn(sel)){
+    const done=w.ex.filter(e=>setsDone(e).length),vol=volumeOf(w),mins=minutesOf(w);
+    h+=`<div class="banner" style="margin:12px 0 0"><div class="row between"><div><b>${esc(w.title||titleOf(w.prog))}</b><div class="muted">${[nice(w.date),`${done.reduce((x,e)=>x+setsDone(e).length,0)} sets`,vol?fmt(vol)+' lbs':'',mins?mins+' min':'',isOff(w)?'off day':''].filter(Boolean).join(' · ')}</div></div><button class="small" data-act="hopen" data-id="${esc(id)}">Open</button></div>
+      <ul class="mlist" style="margin-top:8px">${done.map(e=>`<li><span class="grow">${esc(e.n)}</span><span class="hsets">${esc(targetText(setsDone(e).map(s=>({w:num(s.w)||0,r:num(s.r)||0})),e.n))}</span></li>`).join('')}</ul></div>`}
+  return h+`</div>`;
+}
+const sessionsOn=k=>workoutIndex().list.filter(([,w])=>w.date===k&&trained(w));
+
+// ---------- summary to copy ----------
+// The last 8 weeks in plain words: goal and targets, the program, each week's averages, and where every lift stands.
+// For pasting into Claude or sending to a coach. It only goes to the clipboard.
+function summaryText(){
+  const t=T(),td=today(),tr=weightTrend(td),burn=dailyBurn(td),P=PROG(),p=cfg().profile||{},out=[];
+  out.push(`My training log, ${nice(td)}`,'',`Goal: ${phaseLine()}. Goal weight ${t.goal} lbs.`,`Targets: ${t.cal} cal and ${t.pro} g protein a day.`);
+  if(p.age)out.push(`Me: ${p.sex==='f'?'woman':'man'}, ${p.age}, ${p.ft}'${p.inch||0}", lifting ${p.exp==='new'?'less than a year':'a year or more'}.`);
+  if(tr.A)out.push(`Weight: ${r1(tr.A)} lbs (7-day average)${tr.ch!=null?`, trend ${tr.ch>=0?'+':''}${r1(tr.ch)} lbs a week`:''}.`);
+  if(burn)out.push(`I burn about ${burn.cal} cal a day (±${burn.err}), measured from my food log and weight.`);
+  if(focusList().length)out.push(`Focus muscles: ${focusList().map(k=>MUS_NAME[k].toLowerCase()).join(', ')}.`);
+  out.push('','Program (sets × reps):');
+  for(const k of P.order.filter(dayOf)){const on=P.sched.map((x,i)=>x===k?DAYNAMES[i]:null).filter(Boolean);out.push(`${dayOf(k).t}${on.length?` (${on.join(', ')})`:''}: ${dayOf(k).ex.map(e=>`${e.n} ${e.s} × ${e.r}`).join('; ')}`)}
+  out.push('','Week by week (averages of the days logged):');
+  for(let i=7;i>=0;i--){const ws=addDays(weekStart(td),-7*i),w=weekStats(ws),end=addDays(ws,6),wt=avg(win(end,7,d=>num(d.weight))),sl=avg(win(end,7,d=>num(d.sleep)));
+    const row=[`${w.workouts} workouts`,w.cal?`${w.cal} cal`:'',w.cal?`protein hit ${w.proteinDays} days`:'',wt?`${r1(wt)} lbs`:'',w.steps?`${w.steps} steps`:'',sl?`${r1(sl)} h sleep`:''].filter(Boolean);
+    if(w.workouts||w.cal||wt)out.push(`${short(ws)}: ${row.join(', ')}`)}
+  const from=addDays(td,-56),rows=[];
+  for(const n of liftNames()){const all=liftHistory(n),last=lastFor(n,td);if(!last||last.date<from)continue;const st=stallOf(n);
+    rows.push(`${n}: last ${short(last.date)} ${targetText(last.sets.map(s=>({w:num(s.w)||0,r:num(s.r)})),n)}; best ${bestOf(all).top} on ${short(bestOf(all).date)}${st?`; no progress since ${short(st.since)}`:''}`)}
+  if(rows.length)out.push('','Lifts (weight in lbs × reps):',...rows);
+  const work=Object.entries(muscleWork(td).sets).sort((a,b)=>b[1]-a[1]);
+  if(work.length)out.push('',`Hard sets per muscle, last 7 days: ${work.map(([k,v])=>`${MUS_NAME[k].toLowerCase()} ${r1(v)}`).join(', ')}.`);
+  return out.join('\n');
 }
 
 function goalNotes(){

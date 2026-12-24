@@ -14,7 +14,8 @@ const app=$('#app');
 app.addEventListener('input',e=>{
   const el=e.target,ds=el.dataset;
   if(el.id==='snaptxt'||el.id==='camnote'){S.snapTxt=el.value;return}
-  if(el.id==='fsearch'){const q=el.value.trim().toLowerCase();app.querySelectorAll('.sheet .fgroup').forEach(g=>{let any=false;g.querySelectorAll('.chips button').forEach(b=>{const on=!q||b.textContent.toLowerCase().includes(q);b.hidden=!on;any=any||on});g.hidden=!any});return}
+  if(el.id==='fsearch'){S.fq=el.value;filterFoods();return}
+  if(el.id==='cn'){el.dataset.auto='';return}
   if(el.id&&el.id.startsWith('in_')){S.draft=Object.assign({},S.draft,{[el.id]:el.value});return}
   if(el.id==='reqplan'){S.reqDraft=el.value;return}
   if(ds.sched!=null){const s=clone(cfg());if(!s.program)return;s.program.sched[+ds.sched]=el.value;putSettings(s);render();return}
@@ -65,7 +66,7 @@ app.addEventListener('click',e=>{
   else if(act==='gotoday'){S.dk=today();render()}
   else if(act==='startw'){S.wd=S.dk;S.wp=wpFor(S.dk);S.exOpen=null;S.tab='workout';render();glideTop()}
   else if(act==='qedit'){S.qedit=!S.qedit;render()}
-  else if(act==='foods'){S.sheet='foods';S.qedit=false;render();probeEstimates()}
+  else if(act==='foods'){S.sheet='foods';S.fq='';S.qedit=false;render();probeEstimates()}
   else if(act==='sheetx'){S.sheet=null;S.qedit=false;render()}
   else if(act==='bodymore'){S.bodyMore=!S.bodyMore;render()}
   else if(act==='intake')submitIntake();
@@ -166,6 +167,10 @@ app.addEventListener('click',e=>{
   else if(act==='lwall'){S.lwAll=!S.lwAll;render()}
   else if(act==='lview'){S.lview=ds.v;render()}
   else if(act==='psec'){S.psec=ds.v;S.showCheckin=false;render();glideTop()}
+  else if(act==='wrange'){S.wrange=+ds.v;render()}
+  else if(act==='hmonth'){const d=parseKey(ds.m+'-01');d.setMonth(d.getMonth()+(+ds.v));S.hMonth=keyOf(d).slice(0,7);S.hDay=null;render()}
+  else if(act==='hday'){S.hDay=S.hDay===ds.d?null:ds.d;render()}
+  else if(act==='hopen'){const w=S.workouts[ds.id];if(!w)return;S.wd=w.date;S.wp=w.prog;S.exOpen=null;S.swap=null;S.reorder=false;S.tab='workout';render();scrollTo(0,0)}
   else if(act==='recall'){S.recAll=!S.recAll;render()}
   else if(act==='adjcal'){const s=clone(cfg());s.cal=T().cal+(+ds.v);s.calAdj=weekStart(today());s.calAdjOn=today();putSettings(s);render()}
   else if(act==='focus'){const s=clone(cfg()),f=focusList();s.focus=f.includes(ds.k)?f.filter(k=>k!==ds.k):[...f,ds.k];putSettings(s);render()}
@@ -187,8 +192,8 @@ app.addEventListener('click',e=>{
   else if(act==='signout'){signOut()}
   else if(act==='pwchange'){changePassword()}
   else if(act==='namesave'){saveName()}
-  else if(act==='copy'){const txt=JSON.stringify({settings:S.settings,days:S.days,workouts:S.workouts});S.copyText=null;
-    Promise.resolve().then(()=>navigator.clipboard.writeText(txt)).then(()=>{S.copied=true;render();setTimeout(()=>{S.copied=false;render()},2500)}).catch(()=>{S.copyText=txt;render()})}
+  else if(act==='copy'||act==='copysum'){const txt=act==='copy'?JSON.stringify({settings:S.settings,days:S.days,workouts:S.workouts}):summaryText();S.copyText=null;
+    Promise.resolve().then(()=>navigator.clipboard.writeText(txt)).then(()=>{S.copied=act==='copy'?'all':'sum';render();setTimeout(()=>{S.copied=false;softRender()},2500)}).catch(()=>{S.copyText=txt;render()})}
 });
 
 // ---------- swipe a sheet down to close it ----------

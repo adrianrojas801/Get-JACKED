@@ -136,7 +136,7 @@ function viewAccount(){
   h+=viewRequests();
   h+=pendingCard();
   h+=accountUI()+remindersCard()+stepsCard();
-  h+=`<div class="card"><h2>Backup</h2><p class="muted">Your data saves automatically. This copies all of it as text.</p><button class="small" data-act="copy">${S.copied?'Copied ✓':'Copy all data'}</button>${S.copyText?`<textarea readonly style="margin-top:8px;height:120px">${esc(S.copyText)}</textarea>`:''}</div>`;
+  h+=`<div class="card"><h2>Backup</h2><p class="muted">Your data saves automatically. <b>Copy a summary</b> is the last 8 weeks in plain words, to paste into Claude or send to a coach. <b>Copy all data</b> is everything.</p><div class="row wrap"><button class="small" data-act="copysum">${S.copied==='sum'?'Copied ✓':'Copy a summary'}</button><button class="small" data-act="copy">${S.copied==='all'?'Copied ✓':'Copy all data'}</button></div>${S.copyText?`<textarea readonly style="margin-top:8px;height:120px">${esc(S.copyText)}</textarea>`:''}</div>`;
   return h;
 }
 function viewPlan(){
@@ -200,6 +200,7 @@ function render(){
   if(S.sheet==='cam')h+=camSheet();
   document.body.classList.toggle('sheeton',!!S.sheet);
   $('#app').innerHTML=h;
+  if(S.sheet==='foods'&&S.fq)filterFoods();
   if(keep){const sh=$('.sheet');if(sh){sh.style.animation='none';sh.scrollTop=keep}}
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));
   navBadges();
@@ -209,7 +210,7 @@ function render(){
 const GREETINGS=['Hi','Good day','Howdy','Greetings','Salutations','Wassup wit it','Get working','You got this'],GREETING=GREETINGS[Math.floor(Math.random()*GREETINGS.length)];
 function greet(){const t=$('#htitle'),h=$('#hhi');if(!t||!h)return;const nm=((ME.profile&&ME.profile.display_name)||'').trim();h.hidden=!nm;h.textContent=GREETING+',';t.textContent=nm?nm+'!':'Get Jacked'}
 function meBadge(){const b=$('#me');if(!b)return;greet();const n=((ME.profile&&ME.profile.display_name)||(ME.user&&ME.user.email)||'').trim();b.textContent=n?n[0]:'?';b.classList.toggle('on',S.tab==='account')}
-function toggleAccount(){if(S.tab==='account'){S.tab=S.prevTab||'today'}else{S.prevTab=S.tab==='account'?'today':S.tab;S.tab='account';S.reqs=null;S.reqMsg=null;S.stepLink=undefined;S.push=undefined}S.swap=null;S.redo=false;render();window.scrollTo(0,0)}
+function toggleAccount(){if(S.tab==='account'){S.tab=S.prevTab||'today'}else{S.prevTab=S.tab==='account'?'today':S.tab;S.tab='account';S.reqs=null;S.reqMsg=null;S.stepLink=undefined;S.push=undefined;S.outAsk=false}S.swap=null;S.redo=false;render();window.scrollTo(0,0)}
 $('#me').addEventListener('click',toggleAccount);
 function softRender(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&$('#app').contains(a)){S.needRender=true;return}render()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(S.needRender){const a=document.activeElement;if(!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()}},50));

@@ -320,6 +320,8 @@ function exCard(w,id,i,open){
 }
 // True when this exercise entry beats every earlier session of the same lift (same kind: weighted or bodyweight).
 function isBest(b,name,date,id){const prev=bestOf(liftHistory(name,date,id).filter(x=>x.bw===b.bw));return !!prev&&b.v>prev.v+0.01}
+// How long a finished workout took, or null (never finished, or left open for hours).
+function minutesOf(w){const m=w.t0&&w.t1&&w.t1>w.t0?Math.round((w.t1-w.t0)/6e4):0;return m>0&&m<300?m:null}
 function summary(w,id){
   const vol=volumeOf(w),prs=[];
   for(const e of w.ex){const b=bestSet(e);if(b&&isBest(b,e.n,w.date,id))prs.push(`${e.n} ${b.top}`)}
@@ -327,13 +329,14 @@ function summary(w,id){
   const prev=Object.entries(S.workouts).filter(([oid,o])=>oid!==id&&o.prog===w.prog&&o.date<w.date&&trained(o)).sort((a,b)=>b[1].date.localeCompare(a[1].date))[0];
   const both=o=>({ex:(o.ex||[]).filter(e=>setsDone(e).length&&(o===w?prev[1]:w).ex.some(x=>sameLift(x.n,e.n)&&setsDone(x).length))});
   const pv=prev?volumeOf(both(prev[1])):0,dv=pv?Math.round((volumeOf(both(w))/pv-1)*100):null;
-  const mins=w.t0&&w.t1&&w.t1>w.t0?Math.round((w.t1-w.t0)/6e4):null;
-  return `<div class="banner"><b>Workout finished ✓</b><div>Total volume: ${fmt(vol)} lbs${dv!=null?` (${dv>=0?'+':''}${dv}% vs ${short(prev[1].date)} on the same lifts)`:''}${mins&&mins<300?` · ${mins} min`:''}</div>${prs.length?`<div class="good">New bests: ${prs.map(esc).join(', ')}</div>`:''}</div>`;
+  const mins=minutesOf(w);
+  return `<div class="banner"><b>Workout finished ✓</b><div>Total volume: ${fmt(vol)} lbs${dv!=null?` (${dv>=0?'+':''}${dv}% vs ${short(prev[1].date)} on the same lifts)`:''}${mins?` · ${mins} min`:''}</div>${prs.length?`<div class="good">New bests: ${prs.map(esc).join(', ')}</div>`:''}</div>`;
 }
 
-function weightSeries(){
-  const end=today(),start=addDays(end,-89),dots=[],avgp=[];
-  for(let i=0;i<90;i++){const k=addDays(start,i),w=num(S.days[k]&&S.days[k].weight);if(w)dots.push([i,w]);
+// Weigh-ins and their 7-day average for the last `days` days.
+function weightSeries(days=90){
+  const end=today(),start=addDays(end,1-days),dots=[],avgp=[];
+  for(let i=0;i<days;i++){const k=addDays(start,i),w=num(S.days[k]&&S.days[k].weight);if(w)dots.push([i,w]);
     const win=[];for(let j=0;j<7;j++){const v=num(S.days[addDays(k,-j)]&&S.days[addDays(k,-j)].weight);if(v)win.push(v)}if(win.length>=3&&w)avgp.push([i,avg(win)])}
   return {dots,avgp,start,end};
 }
@@ -343,7 +346,7 @@ const GOAL_ADJ={bulk:250,cut:-400,maintain:0};
 // Day-to-day weight swings (water, food, salt) are about 0.5% of body weight, so one week against the week before
 // mostly measures noise. The trend is a straight line fitted through the weigh-ins of the last 4 weeks (or since the
 // last calorie change, so the change gets a fair test). It needs 8+ weigh-ins over 2+ weeks.
-// Returns {b: lbs/week, se, n, days} or null.
+// Returns {b: lbs/week, se, n, days, from: the day of its first weigh-in} or null.
 const TREND_DAYS=28;
 function trendFit(end,stop=end){
   const ch=cfg().calAdjOn||cfg().calAdj,start=ch&&ch>addDays(end,-TREND_DAYS)&&ch<=end?addDays(ch,1):addDays(end,-(TREND_DAYS-1)),pts=[];
@@ -351,7 +354,20 @@ function trendFit(end,stop=end){
   if(pts.length<8||(pts[pts.length-1][0]-pts[0][0])*7<14)return null;
   const mx=avg(pts.map(p=>p[0])),my=avg(pts.map(p=>p[1]));let sxy=0,sxx=0;for(const [x,y] of pts){sxy+=(x-mx)*(y-my);sxx+=(x-mx)**2}
   const b=sxy/sxx,a0=my-b*mx,res=pts.reduce((t,[x,y])=>t+(y-a0-b*x)**2,0);
-  return {b,se:Math.sqrt(res/(pts.length-2)/sxx),n:pts.length,days:Math.round((pts[pts.length-1][0]-pts[0][0])*7)};
+  return {b,from:addDays(start,Math.round(pts[0][0]*7)),se:Math.sqrt(res/(pts.length-2)/sxx),n:pts.length,days:Math.round((pts[pts.length-1][0]-pts[0][0])*7)};
+}
+// What you burn in a day, measured from your own log: the calories you ate on average, minus what your weight trend says
+// was stored (or plus what came off). A pound is about 3,500 cal, so 1 lb a week is 500 a day. Uses the same days as the
+// trend, up to yesterday. A day under DAY_MIN looks half logged and is left out. If you log a bit low the result reads a bit low
+// too, so it still fits a target you log against. Returns {cal, err} (± 2 standard errors of the trend), or null when
+// under 70% of the days (or under 14) have food, or the trend is too noisy to say (over ±300).
+const CAL_LB=3500,DAY_MIN=800;
+function dailyBurn(end){
+  const f=trendFit(end);if(!f)return null;
+  const ate=[];let n=0;for(let k=f.from;k<end;k=addDays(k,1)){n++;const c=foodTotals(S.days[k]||{}).c;if(c>=DAY_MIN)ate.push(c)}
+  const r50=v=>Math.round(v/50)*50,err=2*f.se*CAL_LB/7;
+  if(ate.length<14||ate.length<n*0.7||err>300)return null;
+  return {cal:r50(avg(ate)-f.b*CAL_LB/7),err:Math.max(50,r50(err))};
 }
 // The trend against the goal's weekly range. A calorie change is only suggested when the trend is clearly outside the
 // range (by 1.5 standard errors), and the trend without the last 4 days says the same, so a few salty or heavy-carb days

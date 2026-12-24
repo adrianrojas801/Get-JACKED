@@ -7,6 +7,7 @@ function foodTotals(d){let c=0,p=0;for(const f of d.food||[]){c+=(f.c||0)*(f.q||
 function bar(v,t){const pct=Math.min(100,Math.round(v/t*100));return `<div class="bar ${v>=t?'done':''}"><div style="width:${pct}%"></div></div>`}
 
 // ---------- food log ----------
+const foodKey=f=>f.n+'|'+(+f.c||0)+'|'+(+f.p||0);
 const sameFood=(f,p)=>f.n===p.n&&f.c===(+p.c||0)&&f.p===(+p.p||0);
 // Adds q of a food to a day (bumps the count if it's already there). Every way of logging food goes through here.
 // A new entry also notes the hour (h) when it's logged on the day itself, so topFoods() can learn what you eat when.
@@ -58,7 +59,7 @@ function saveFoodEdit(k,i){
 // log most, and around this time of day, lead) and foods you log often fill any spots left. Until then the starter
 // foods only fill gaps after what you log. Only earlier days count, so the buttons don't move while you're logging.
 function topFoods(k,n=6){
-  const hr=new Date().getHours(),score=new Map(),key=f=>f.n+'|'+(+f.c||0)+'|'+(+f.p||0);
+  const hr=new Date().getHours(),score=new Map(),key=foodKey;
   for(let i=1;i<=30;i++)for(const f of (S.days[addDays(k,-i)]||{}).food||[]){
     const gap=f.h==null?99:Math.abs(f.h-hr),near=Math.min(gap,24-gap)<=3;
     const e=score.get(key(f))||{f:{n:f.n,c:f.c,p:f.p},s:0};e.s+=(near?3:1)*(i<=7?2:1);score.set(key(f),e)}
@@ -68,8 +69,28 @@ function topFoods(k,n=6){
   const first=Array.isArray(cfg().presets)?quick.map(e=>e.f):logged,rest=first===logged?quick.map(e=>e.f):logged;
   return first.concat(rest.filter(f=>!first.some(o=>sameFood(o,f)))).slice(0,n);
 }
+// Foods from your whole log that match the search (S.fq) and don't already have a button in the sheet, newest first.
+// Only earlier days count, so the buttons don't move while you're logging.
+function foodHits(n=12){
+  const q=(S.fq||'').trim().toLowerCase();if(!q)return [];
+  const seen=new Set([...presets(),...recentFoods(S.dk)].map(foodKey)),out=[];
+  for(const k of Object.keys(S.days).filter(k=>k<S.dk).sort().reverse())for(const f of S.days[k].food||[]){
+    if(!String(f.n).toLowerCase().includes(q)||seen.has(foodKey(f)))continue;
+    seen.add(foodKey(f));out.push({n:f.n,c:+f.c||0,p:+f.p||0});if(out.length>=n)return out}
+  return out;
+}
+// Runs as you type in Search foods: hides the buttons that don't match and adds matches from your whole log.
+function filterFoods(){
+  const q=(S.fq||'').trim().toLowerCase(),hist=$('#fhist');if(!hist)return;let any=false;
+  app.querySelectorAll('.sheet .fgroup:not(#fhist)').forEach(g=>{let on=false;g.querySelectorAll('.chips button').forEach(b=>{b.hidden=!!q&&!b.textContent.toLowerCase().includes(q);on=on||!b.hidden});g.hidden=!on;any=any||on});
+  const hits=foodHits(),d=dayDoc(S.dk);
+  hist.innerHTML=hits.length?`<h3>Logged before</h3><div class="chips">${hits.map((p,i)=>chip('hist',i,p,d)).join('')}</div>`:'';hist.hidden=!hits.length;
+  // Nothing matches: the name goes into the box below, ready for its calories.
+  const none=!!q&&!any&&!hits.length,msg=$('#fnone'),cn=$('#cn');msg.hidden=!none;
+  if(cn&&(!cn.value||cn.dataset.auto)){cn.value=none?S.fq.trim():'';cn.dataset.auto=none?'1':''}
+}
 // Where each kind of food button gets its list. The click handler and refreshFood both read from here.
-const FOOD_SRC={preset:()=>presets(),recent:()=>recentFoods(S.dk),quick:()=>topFoods(S.dk)};
+const FOOD_SRC={preset:()=>presets(),recent:()=>recentFoods(S.dk),quick:()=>topFoods(S.dk),hist:()=>foodHits()};
 const chip=(act,i,p,d)=>{const q=pq(d,p);return `<button class="${q?'has':''}" data-act="${act}" data-i="${i}">${esc(p.n)}<br><span class="muted">${p.c} cal · ${p.p}g</span><span class="qn">×${q}</span></button>`};
 // After a food tap: update the totals, rings, log and button counts in place, without redrawing the screen.
 function refreshFood(d,changed){
@@ -139,10 +160,10 @@ function foodSheet(){
     if(rc.length)h+=`<h3>Recent</h3><ul class="list qlist">`+rc.map((p,i)=>`<li><div class="grow">${esc(p.n)}<div class="muted">${p.c} cal · ${p.p}g</div></div><button class="small" data-act="rckeep" data-i="${i}">Keep as quick add</button></li>`).join('')+`</ul>`;
     return h+`<div class="row wrap" style="margin-top:12px"><button class="small" data-act="preadd">+ Add food</button>${Array.isArray(cfg().presets)?`<button class="small" data-act="prereset">Reset to defaults</button>`:''}</div></div>`;
   }
-  h+=`<div class="fsumrow">${foodSum(d,T())}</div><input id="fsearch" type="search" placeholder="Search foods" autocomplete="off" style="margin:10px 0 2px">`+snapUI();
+  h+=`<div class="fsumrow">${foodSum(d,T())}</div><input id="fsearch" type="search" placeholder="Search foods" aria-label="Search foods" value="${esc(S.fq||'')}" autocomplete="off" style="margin:10px 0 2px"><p class="muted" id="fnone" style="margin:8px 0 0" hidden>Nothing by that name yet. Add its calories under Something else.</p>`+snapUI();
   for(const g of allGroups){const arr=groups[g];if(!arr.length)continue;h+=`<div class="fgroup"><h3>${esc(g)}</h3><div class="chips">${arr.map(([p,i])=>chip('preset',i,p,d)).join('')}</div></div>`}
   if(rc.length)h+=`<div class="fgroup"><h3>Recent</h3><div class="chips">${rc.map((p,i)=>chip('recent',i,p,d)).join('')}</div></div>`;
-  h+=`<h3>Something else</h3><div class="row"><input id="cn" placeholder="Food" class="grow"><input id="cc" type="number" inputmode="numeric" placeholder="cal" style="width:70px"><input id="cp" type="number" inputmode="decimal" placeholder="prot (g)" style="width:86px"><button data-act="custom">Add</button></div>
+  h+=`<div class="fgroup" id="fhist" hidden></div><h3>Something else</h3><div class="row"><input id="cn" placeholder="Food" class="grow"><input id="cc" type="number" inputmode="numeric" placeholder="cal" style="width:70px"><input id="cp" type="number" inputmode="decimal" placeholder="prot (g)" style="width:86px"><button data-act="custom">Add</button></div>
     <div class="muted" style="margin-top:8px">The numbers are estimates. Tap Edit to change them.</div></div>`;
   return h;
 }

@@ -167,6 +167,19 @@ async def main():
               "Bulk: gaining about 0.35 lb a week through normal daily swings gets no calorie change")
         r = await tr("set_weights(0.35,28,165,2.5)")
         check(r["adj"] == 0, "Bulk: a 2.5 lb water spike in the last few days doesn't trigger a calorie cut")
+        # What they burn in a day: calories eaten, minus what the weight trend says was stored.
+        burn = lambda js: run(js + ";return dailyBurn(today())")
+        eat = "const eat=(c,skip=99,from=0)=>{for(let i=from;i<28;i++)if(i%skip)(S.days[D(i)]=S.days[D(i)]||{date:D(i)}).food=[{n:'x',c,p:100,q:1}]};"
+        r = await burn(eat + "set_weights(0.5);eat(2800)")
+        check(r and 2450 <= r["cal"] <= 2650 and 50 <= r["err"] <= 300, "Eating 2,800 and gaining half a pound a week means burning about 2,550")
+        r = await burn(eat + "set_weights(-1);eat(2000)")
+        check(r and 2400 <= r["cal"] <= 2600, "Eating 2,000 and losing a pound a week means burning about 2,500")
+        full = await burn(eat + "set_weights(0);eat(2400,7)")
+        half = await burn(eat + "set_weights(0);eat(2400,7);for(let i=0;i<28;i+=7)S.days[D(i)].food=[{n:'coffee',c:150,p:1,q:1}]")
+        check(full and full == half, "Half-logged days are left out of the average instead of dragging it down")
+        r = [await burn(eat + "set_weights(0);eat(2400,99,12)"), await burn(eat + "set_weights(0,10);eat(2400)")]
+        check(r == [None, None], "With too few days of food or too few weigh-ins it says nothing")
+
         r = await tr("set_weights(-0.4)")
         check(r["adj"] == 150 and "Add about 150 cal" in r["text"], "Bulk: losing weight for 4 weeks adds 150 calories")
         r = await tr("set_weights(1.3)")

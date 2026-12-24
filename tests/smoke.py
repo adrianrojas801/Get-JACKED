@@ -950,6 +950,74 @@ async def ordinary_days(browser, errors):
     await page.context.close()
 
 
+async def looking_back(browser, errors):
+    """Over a year of logs: the history calendar, food search, the longer weight chart, daily burn and the summary."""
+    today = datetime.date.today()
+    ago = lambda n: (today - datetime.timedelta(days=n)).isoformat()
+    ex = lambda n, w, reps: {"n": n, "s": 3, "r": "8-12", "rest": 90, "sets": [{"w": w, "r": r, "d": r > 0} for r in reps]}
+    session = lambda n, prog, title, *lifts: {"date": ago(n), "prog": prog, "title": title, "done": True, "ex": list(lifts), "t0": 1000, "t1": 1000 + 52 * 60000, "updated": 1}
+    seed = {"settings/main": {"cal": 2700, "pro": 150, "goal": 190, "focus": [], "welcomed": True, "profile": {"goal": "bulk", "sex": "m", "age": 30, "ft": 5, "inch": 10, "exp": "old"},
+                "presets": [{"g": "Meals", "n": "Chicken bowl", "c": 700, "p": 50}], "foodGroups": ["Meals"],
+                "program": {"days": {"a": {"t": "Pull <b>day</b>", "ex": [{"n": "Lat pulldown", "s": 3, "r": "8-12", "rest": 90}]}}, "order": ["a"], "sched": ["a"] * 7}}}
+    for n in range(400):
+        seed[f"days/{ago(n)}"] = {"date": ago(n), "weight": round(180 - n / 28 + (n % 3 - 1) * .4, 1), "food": [{"n": "Chicken bowl", "c": 700, "p": 50, "q": 3 if n else 1}, {"n": "Rice", "c": 300, "p": 6, "q": 2 if n else 1}]}
+    seed[f"days/{ago(300)}"]["food"].append({"n": "Birthday <i>cake</i>", "c": 450, "p": 5, "q": 1})
+    seed[f"workouts/{ago(40)}_a"] = session(40, "a", "Pull <b>day</b>", ex("Lat pulldown", 120, (10, 9, 8)), ex("Dips", "", (12, 0, 0)))
+    seed[f"workouts/{ago(3)}_a"] = session(3, "a", "Pull <b>day</b>", ex("Lat pulldown", 125, (10, 9, 8)))
+    page = await new_page(browser, errors, seed)
+    await page.goto(URL); await idle(page, 300); await sign_in(page)
+
+    await page.click("nav button[data-tab=progress]"); await idle(page, 200)
+    if await page.locator("[data-act=psec][data-v=lifts]:not(.on)").count():
+        await page.click("[data-act=psec][data-v=lifts]"); await idle(page, 200)
+    card = page.locator(".card:has(.cal)")
+    check(await page.locator(".card").last.locator(".cal").count() == 1 and await card.locator("button[data-v='1']").is_disabled(), "History is the last card on Lifts and stops at this month")
+    months = (today.year * 12 + today.month) - (int(ago(40)[:4]) * 12 + int(ago(40)[5:7]))
+    for _ in range(months):
+        await page.click("button[data-act=hmonth][data-v='-1']")
+    check(await card.locator("button[data-v='-1']").is_disabled(), "It goes back to the first month with a workout")
+    await page.click(f"button[data-act=hday][data-d='{ago(40)}']")
+    text = await card.inner_text()
+    check("Pull <b>day</b>" in text and "120 × 10, 9, 8" in text and "BW × 12" in text and "4 sets" in text and "3,240 lbs" in text and "52 min" in text, "Tapping a day shows its lifts, sets, volume and time")
+    await page.click("button[data-act=hopen]"); await idle(page, 200)
+    check(await page.input_value("#wdate") == ago(40) and await page.locator("nav button[data-tab=workout].on").count() == 1, "Open goes to that workout")
+
+    await page.click("nav button[data-tab=progress]"); await idle(page, 200)
+    await page.click("[data-act=psec][data-v=body]"); await idle(page, 200)
+    body = await page.inner_text("#app")
+    check("You burn about 2,600 cal a day" in body and "Your target is 100 over" in body, "Bodyweight shows what you burn, measured from the log")
+    dots = lambda: page.locator(".card:has([data-act=wrange]) svg circle").count()
+    short = await dots()
+    await page.click("button[data-act=wrange][data-v='365']")
+    year = await dots()
+    await page.click("button[data-act=wrange]:last-child")
+    check(80 <= short <= 95 and 360 <= year <= 366 and await dots() == 400, "The weight chart shows 3 months, a year, or everything")
+
+    await page.click("nav button[data-tab=today]"); await page.click("button[data-act=foods]"); await idle(page, 200)
+    await page.fill("#fsearch", "cake")
+    check(await page.locator(".sheet .chips button:visible").count() == 1 and "Birthday <i>cake</i>" in await page.inner_text("#fhist"), "Search finds a food you logged once, 10 months ago")
+    await page.click("#fhist button"); await idle(page, 300)
+    check((await page.evaluate("__docs['days/' + today()]"))["food"][-1]["n"] == "Birthday <i>cake</i>", "One tap logs it")
+    check(await page.input_value("#fsearch") == "cake" and await page.locator("#fhist button:visible").count() == 1, "The search stays while you add")
+    await page.fill("#fsearch", "ramen")
+    check(await page.is_visible("#fnone") and await page.input_value("#cn") == "ramen", "When nothing matches, the name is ready to add with its calories")
+    await page.fill("#fsearch", "chick")
+    check(not await page.is_visible("#fnone") and await page.input_value("#cn") == "", "Changing the search clears a name you didn't type")
+    await page.click("button[data-act=sheetx]"); await idle(page, 300)
+    await page.click("button[data-act=foods]"); await idle(page, 200)
+    check(await page.input_value("#fsearch") == "", "Add foods opens with an empty search")
+    await page.click("button[data-act=sheetx]"); await idle(page, 300)
+
+    await page.click("#me"); await idle(page, 200)
+    await page.evaluate("navigator.clipboard.writeText = async t => { window.__clip = t }")
+    await page.click("button[data-act=copysum]"); await idle(page, 200)
+    clip = await page.evaluate("window.__clip")
+    check("Copied" in await page.inner_text("button[data-act=copysum]") and "Copied" not in await page.inner_text("button[data-act=copy]"), "Copy a summary confirms on its own button")
+    check(all(x in clip for x in ("Goal: Build muscle", "Targets: 2700 cal and 150 g", "man, 30, 5'10\"", "I burn about 2600 cal", "Lat pulldown 3 × 8-12", "Lat pulldown: last", "125 × 10, 9, 8"))
+          and not any(x in clip for x in ("undefined", "NaN", "null")), "The summary has the goal, targets, program, weeks and lifts")
+    await page.context.close()
+
+
 async def main():
     errors, failed = [], []
 
@@ -964,7 +1032,7 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         # Each part has its own browser profile, so they run at the same time. Name parts on the command line to run just those.
-        parts = [new_person, older_account, with_history, ordinary_days]
+        parts = [new_person, older_account, with_history, ordinary_days, looking_back]
         await asyncio.gather(*(run(part) for part in parts if not sys.argv[1:] or part.__name__ in sys.argv[1:]))
         await browser.close()
     write_summary(errors)
