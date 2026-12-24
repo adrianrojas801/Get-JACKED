@@ -296,7 +296,7 @@ async function start(){
   S.sample=null;S.estBusy=false;S.boot=false;
   const db=makeDb(ME.user.id);S.db=db;
   if(openCopy())setStatus(navigator.onLine===false?'Offline':'Syncing…');
-  render();
+  render();restoreTimer();
   SB.from('profiles').select('display_name,is_admin').eq('id',ME.user.id).maybeSingle().then(({data})=>{if(data){ME.profile=data;keepCopy();meBadge()}},()=>{});
   pushHeal();
   const timer=setTimeout(()=>{if(!S.loaded){S.timedOut=true;S.note='Still connecting, so some saved data may be missing. Check your connection; it will fill in once it connects.';setStatus('Connecting…');render()}},10000);

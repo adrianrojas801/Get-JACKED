@@ -99,7 +99,7 @@ function viewWorkout(){
   const opts=[...P.order.filter(k=>P.days[k]).map(k=>[k,lbl(k)]),['rest','Rest day']];
   if(S.wp!=='rest'&&!P.days[S.wp]){const lw=S.workouts[wid(S.wd,S.wp)];if(lw)opts.unshift([S.wp,lw.title||'Logged workout']);else S.wp='rest'}
   let h=`<div class="card"><div class="grid2 wsel"><label class="f">Date<input type="date" id="wdate" value="${S.wd}" max="${today()}"></label>
-    <label class="f">Session<select id="wprog">${opts.map(([v,l])=>`<option value="${v}" ${S.wp===v?'selected':''}>${l}</option>`).join('')}</select></label></div></div>`;
+    <label class="f">Session<select id="wprog">${opts.map(([v,l])=>`<option value="${esc(v)}" ${S.wp===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label></div></div>`;
   if(S.wp==='rest')return h+`<div class="card"><h2>Rest day</h2><p>Recovery is when you grow. Get a walk in or hit 8–10k steps, eat your protein, and sleep 7.5+ hours.</p><p class="muted">Want to train anyway? Pick a session above.</p></div>`;
   const w=curWorkout(),id=wid(w.date,w.prog);
   const doneSets=w.ex.reduce((a,e)=>a+e.sets.filter(s=>s.d).length,0),allSets=w.ex.reduce((a,e)=>a+e.sets.length,0);

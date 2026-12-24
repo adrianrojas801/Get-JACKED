@@ -28,6 +28,8 @@ const num=v=>(v===''||v==null||isNaN(+v))?null:+v;
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 const r1=v=>Math.round(v*10)/10;
 const fmt=v=>Math.round(v).toLocaleString();
+const quarters=v=>Math.round((+v||0)*4)/4;   // food amounts: whole, half or quarter portions
+const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
 const e1rm=(w,r)=>w*(1+r/30);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 

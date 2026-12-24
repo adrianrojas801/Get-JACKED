@@ -26,7 +26,7 @@ app.addEventListener('input',e=>{
       else if(ds.pf==='inc'){const v=num(el.value);if(v>0)x.inc=Math.min(50,v);else delete x.inc}
       else{const v=num(el.value);if(v==null)return;x[ds.pf]=ds.pf==='s'?Math.max(1,Math.min(10,Math.round(v))):Math.max(0,Math.min(600,Math.round(v)))}}
     putSettings(s,700);return}
-  if(ds.sn!=null&&S.snap&&S.snap.items){const x=S.snap.items[+ds.sn];if(x){x[ds.sf]=ds.sf==='n'?el.value:(num(el.value)||0)}return}
+  if(ds.sn!=null&&S.snap&&S.snap.items){const x=S.snap.items[+ds.sn];if(x){x[ds.sf]=ds.sf==='n'?el.value:(num(el.value)||0);const t=$('#snaptot');if(t)t.textContent=snapTotal(S.snap.items)}return}
   if(ds.day){const d=dayDoc(S.dk);d[ds.day]=el.type==='checkbox'?el.checked:(ds.day==='note'?el.value:num(el.value));putDay(S.dk,d,el.type==='checkbox'?0:700);if(el.type==='checkbox')render();else if(ds.day==='steps')S.needRender=true}
   else if(ds.w!=null&&ds.f){const w=curWorkout();const s=w.ex[+ds.w].sets[+ds.s];s[ds.f]=el.value===''?'':+el.value;putWorkout(w,700);if(ds.f==='w')refreshPlates(w,+ds.w,+ds.s)}
   else if(ds.pre!=null){const s=clone(cfg());const ps=clone(presets());const p=ps[+ds.pre];p[ds.pf]=ds.pf==='n'||ds.pf==='g'?el.value:(num(el.value)||0);s.presets=ps;putSettings(s,700)}
@@ -107,8 +107,8 @@ app.addEventListener('click',e=>{
   else if(act==='snapdrop'){dropSnap(i);S.snap=null;render()}
   else if(act==='snapdel'){if(S.snap&&S.snap.items){S.snap.items.splice(i,1);render()}}
   else if(act==='snapcancel'||act==='camx'){clearSnap();if(S.sheet==='cam')S.sheet=null;render()}
-  else if(act==='snapadd'){const items=(S.snap&&S.snap.items||[]).filter(x=>String(x.n).trim());if(!items.length)return;
-    const d=dayDoc(S.dk);for(const x of items)addFood(d,x,Math.max(1,Math.round(+x.q||1)));
+  else if(act==='snapadd'){const items=(S.snap&&S.snap.items||[]).filter(x=>String(x.n).trim()&&quarters(x.q)>0);if(!items.length)return;
+    const d=dayDoc(S.dk);for(const x of items)addFood(d,x,quarters(x.q));
     putDay(S.dk,d);
     const sv=$('#snapsave');if(sv&&sv.checked){const st=clone(cfg());const ps=clone(presets());for(const x of items){const n=String(x.n).trim();if(!ps.some(y=>y.n===n))ps.push({g:'Snapped',n,c:+x.c||0,p:+x.p||0})}st.presets=ps;putSettings(st)}
     clearSnap();S.sheet=null;S.qedit=false;render()}
@@ -120,7 +120,7 @@ app.addEventListener('click',e=>{
       const b=bestSet({sets:[s]}),before=bestSet({sets:ex.sets.filter(x=>x!==s)});
       const pr=b&&(!before||before.bw!==b.bw||b.v>before.v)&&isBest(b,ex.n,w.date,wid(w.date,w.prog));
       const nx=nextOpen(w,i);S.exOpen=nx;
-      putWorkout(w);render();startTimer(restOf(w,ex));
+      putWorkout(w);render();if(nx<0)stopTimer();else startTimer(restOf(w,ex));   // nothing left to rest for after the last set
       if(nx!==i){const c=$('.exopen');if(c)c.scrollIntoView({block:'start',behavior:'smooth'})}
       if(pr){toast(`New best: ${ex.n} ${b.top}`);try{navigator.vibrate&&navigator.vibrate([60,40,120])}catch(x){}}}
     else{s.d=false;putWorkout(w);render()}}
@@ -247,12 +247,24 @@ function endDrag(e){if(!DR||e.pointerId!==DR.id)return;const order=[...DR.list.c
   const w=curWorkout();if(order.length===w.ex.length&&!order.every((v,k)=>v===k)){w.ex=order.map(k=>w.ex[k]);putWorkout(w)}render()}
 app.addEventListener('pointerup',endDrag);app.addEventListener('pointercancel',endDrag);
 
+// The day changes while the app is open or in the background. Whatever was showing the old "today" moves to the new one,
+// except a workout still under way at midnight, which keeps logging to the day it started.
+const LIVE_MS=3*3600*1000;let dayNow=today();
+const midWorkout=()=>{const w=S.wp&&S.workouts[wid(S.wd,S.wp)];return !!(w&&wLive(w)&&!w.done&&Date.now()-(w.updated||0)<LIVE_MS)};
+function rollDay(){
+  const was=dayNow,td=today();if(td===was)return;dayNow=td;
+  if(S.dk===was)S.dk=td;
+  if(S.wd===was&&!midWorkout()){S.wd=td;S.wp=null;S.exOpen=null;S.swap=null}
+  if(S.loaded)softRender();
+}
+setInterval(rollDay,30000);
+
 // Coming back after a while: start again at the top of Today. A fresh launch always opens on Today (S.tab starts as 'today').
 // Skipped while a rest timer is running, so a workout isn't pulled out from under you.
 const AWAY_MS=10*60*1000;let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='hidden'){hiddenAt=Date.now();return}
-  const away=hiddenAt?Date.now()-hiddenAt:0;hiddenAt=0;
+  const away=hiddenAt?Date.now()-hiddenAt:0;hiddenAt=0;rollDay();
   if(away<AWAY_MS||!S.loaded||TM.iv)return;
-  S.tab='today';S.sheet=null;S.swap=null;S.flash=null;S.dk=today();render();scrollTo(0,0);
+  S.tab='today';S.sheet=null;S.swap=null;S.flash=null;S.dk=today();if(!midWorkout()){S.wd=today();S.wp=null;S.exOpen=null}render();scrollTo(0,0);
 });

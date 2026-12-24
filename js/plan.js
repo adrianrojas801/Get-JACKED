@@ -184,7 +184,7 @@ function navBadges(){
   el.textContent=n>9?'9+':String(n);b.setAttribute('aria-description',`${n} suggestion${n>1?'s':''} waiting`);
 }
 function render(){
-  {const td=today(),pg=schedOn(td);const hs=$('#hsub');if(hs)hs.textContent=parseKey(td).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})+' · '+titleOf(pg)}
+  {const td=today(),pg=wpFor(td);const hs=$('#hsub');if(hs)hs.textContent=parseKey(td).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})+' · '+titleOn(td,pg)}
   S.needRender=false;
   let h=S.note?`<div class="banner warn">${esc(S.note)}</div>`:'';
   if(S.boot||(S.db&&!S.loaded&&!S.timedOut)){$('#app').innerHTML=h+`<div class="card" style="text-align:center;padding:28px 12px"><b>Loading your data…</b><div class="muted" style="margin-top:6px">Pulling your saved logs and workouts.</div></div>`;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));return}

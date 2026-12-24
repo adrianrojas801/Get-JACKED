@@ -891,6 +891,65 @@ async def with_history(browser, errors):
           "Back online, the change is sent and nothing else in that day is lost")
 
 
+async def ordinary_days(browser, errors):
+    """Midnight, sessions done off schedule, half portions, and the phone closing the app mid-rest."""
+    today = datetime.date.today()
+    ago = lambda n: (today - datetime.timedelta(days=n)).isoformat()
+    day = lambda t, *names: {"t": t, "ex": [{"n": n, "s": 2, "r": "8-12", "rest": 90} for n in names]}
+    sets = lambda n, w: {"n": n, "s": 2, "r": "8-12", "rest": 90, "sets": [{"w": w, "r": 10, "d": True}] * 2}
+    seed = {"settings/main": {"cal": 2400, "pro": 150, "goal": 170, "focus": [], "welcomed": True, "program": {
+                "days": {"a": day("Pull </select><img id=xss src=x>", "Lat pulldown"), "b": day("Leg day", "Leg press")},
+                "order": ["a", "b"], "sched": ["a"] * 7}},
+            f"workouts/{ago(3)}_b": {"date": ago(3), "prog": "b", "title": "Leg day", "done": True, "updated": 1, "ex": [sets("Leg press", 300)]}}
+    page = await new_page(browser, errors, seed)
+    await page.goto(URL); await idle(page, 300); await sign_in(page)
+    app = lambda: page.inner_text("#app")
+
+    # Midnight passes with the app open on "today".
+    await page.evaluate("dayNow = S.dk = S.wd = addDays(today(), -1); S.wp = 'a'; rollDay()")
+    check(await page.evaluate("S.dk === today()") and "today ·" in (await app()).lower(), "When the day changes, Today moves to the new day")
+    await page.click("nav button[data-tab=workout]"); await idle(page, 200)
+    check(await page.input_value("#wdate") == ago(0), "The Workout tab opens the new day too")
+    check(await page.locator("#xss").count() == 0 and "</select>" in await page.inner_text("#wprog"), "A day name with symbols in it shows as plain text")
+    await page.click("button[data-act=wstart]"); await idle(page, 200)
+    await page.evaluate("dayNow = addDays(today(), 1); S.wd = dayNow; S.workouts[wid(S.wd, 'a')] = Object.assign(clone(curWorkout()), {date: S.wd, updated: Date.now(), t0: 1}); rollDay()")
+    check(await page.evaluate("S.wd") == ago(-1), "A workout still going at midnight stays on the day it started")
+    await page.evaluate("delete S.workouts[wid(S.wd, 'a')]; S.wd = today(); S.wp = null; render()")
+
+    # A session done on a day the plan had something else.
+    await page.fill("#wdate", ago(3)); await page.dispatch_event("#wdate", "change"); await idle(page, 200)
+    check(await page.input_value("#wprog") == "b" and "2/2 sets" in await app(), "Picking a past date opens the session you did, not the one planned")
+    await page.click("nav button[data-tab=today]")
+    for _ in range(3):
+        await page.click("button[data-act=day][data-v='-1']")
+    check("leg day" in (await app()).lower() and "open workout ✓" in (await app()).lower(), "Today shows that session's name for that day")
+    await page.click("button[data-act=gotoday]"); await idle(page, 200)
+
+    # Half portions, from the estimate through to the log.
+    await page.evaluate("S.sample = {estimate: async () => ({items: [{n: 'Burrito', c: 900, p: 40, q: 0.5}, {n: 'Chips', c: 200, p: 2, q: 1}], note: ''})}; S.snapTxt = 'half a burrito'; S.sheet = 'foods'; runSnap()")
+    await until(page, "document.querySelector('#snaptot')", 2000)
+    check("650 cal" in await page.inner_text("#snaptot"), "An estimate for half a burrito counts half")
+    await page.fill("input[data-sn='0'][data-sf=q]", "0.75"); await page.fill("input[data-sn='1'][data-sf=q]", "0")
+    check("675 cal" in await page.inner_text("#snaptot"), "The total follows your edits")
+    await page.click("button[data-act=snapadd]"); await idle(page, 300)
+    food = (await page.evaluate("__docs['days/' + today()]"))["food"]
+    check([(f["n"], f["q"]) for f in food] == [("Burrito", 0.75)], "Part portions are logged as entered, and 0 leaves a food out")
+
+    # The rest timer.
+    await page.click("button[data-act=startw]"); await idle(page, 200)
+    for _ in range(2):
+        await page.fill(".setnow input[data-f=w]", "100"); await page.fill(".setnow input[data-f=r]", "10")
+        await page.click(".setnow button[data-act=setdone]"); await idle(page, 200)
+        if _ == 0:
+            check(await page.locator("#timer.show").count() == 1, "Rest starts after a set")
+            await page.reload(); await until(page, "S.synced", 5000)
+            check(await page.locator("#timer.show").count() == 1 and await page.evaluate("S.tab") == "today" and 60 < await page.evaluate("(TM.end - Date.now()) / 1000") <= 90,
+                  "If the phone closes the app mid-rest, the timer is still running when it opens again")
+            await page.click("nav button[data-tab=workout]"); await idle(page, 200)
+    check(await page.locator("#timer.show").count() == 0 and await page.evaluate("LS.get(lsKey('rest'))") is None, "No rest after the last set of the workout")
+    await page.context.close()
+
+
 async def main():
     errors, failed = [], []
 
@@ -904,8 +963,9 @@ async def main():
             RESULTS.append((False, check_name)); print(f"FAIL  {check_name}: {str(e)[:500]}"); failed.append(part.__name__)
     async with async_playwright() as p:
         browser = await p.chromium.launch()
-        # Each part has its own browser profile, so they run at the same time.
-        await asyncio.gather(*(run(part) for part in (new_person, older_account, with_history)))
+        # Each part has its own browser profile, so they run at the same time. Name parts on the command line to run just those.
+        parts = [new_person, older_account, with_history, ordinary_days]
+        await asyncio.gather(*(run(part) for part in parts if not sys.argv[1:] or part.__name__ in sys.argv[1:]))
         await browser.close()
     write_summary(errors)
     if errors:

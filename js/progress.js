@@ -56,11 +56,11 @@ function checkinCard(canDismiss){
   else{h+=line(false,'No food logged');todo.push('Log food most days so the calorie advice fits.')}
   if(tr.ch!=null)h+=line(tr.ok,tr.text);
   else todo.push('Weigh in 3+ mornings.');
-  if(lm.up.length)h+=line(true,`New bests: ${lm.up.map(esc).join(', ')}`);
-  if(lm.stuck.length){h+=line(false,`Stalled: ${lm.stuck.map(esc).join(', ')}`);todo.push('Stalled lifts get a lighter target next time. Build back up from there.')}
+  if(lm.up.length)h+=line(true,`New bests: ${andList(lm.up.length>5?[...lm.up.slice(0,4).map(esc),`${lm.up.length-4} more`]:lm.up.map(esc))}`);
+  if(lm.stuck.length){h+=line(false,`Stalled: ${lm.stuck.map(esc).join(', ')}`);todo.push(lm.stuck.some(n=>(stallNext(n)||{}).w)?'Stalled lifts get a lighter target next time. Build back up from there.':'Stalled lifts: beat one set by a rep, or swap the lift.')}
   {const ms=muscleWork(end).sets,lowF=focusList().filter(k=>(ms[k]||0)<SETS_LO);
    if(focusList().length&&w.workouts){h+=line(!lowF.length,lowF.length?`Focus muscles under ${SETS_LO} sets: ${lowF.map(k=>`${MUS_NAME[k]} (${r1(ms[k]||0)})`).join(', ')}`:`Focus muscles: ${SETS_LO}+ sets each`);
-     if(lowF.length)todo.push(`Add a few sets for ${lowF.slice(0,2).map(k=>MUS_NAME[k].toLowerCase()).join(' and ')} in Plan.`)}}
+     if(lowF.length)todo.push(`Add a few sets for ${andList(lowF.slice(0,2).map(k=>MUS_NAME[k].toLowerCase()))} in Plan.`)}}
   if(w.steps)h+=line(w.steps>=STEP_GOAL,`${fmt(w.steps)} steps a day`);
   h+=`</ul>`;
   if(tr.adj||todo.length)h+=`<h3>This week</h3>${tr.adj?`<div style="margin-bottom:8px">${calButton(tr.adj)}</div>`:''}<ul class="plain">${todo.slice(0,3).map(x=>`<li>${x}</li>`).join('')}</ul>`;
@@ -117,7 +117,7 @@ function viewProgress(){
     const sess=liftHistory(S.lift),bw=sess.length&&sess[0].bw,st=stallOf(S.lift);
     h+=`<select id="liftsel">${names.map(n=>`<option ${n===S.lift?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
     if(isLegacy()&&LIFT_GOALS[S.lift])h+=`<div class="muted" style="margin-top:6px">${LIFT_GOALS[S.lift]}</div>`;
-    if(st)h+=`<p class="warn" style="margin:8px 0 0">No progress since ${short(st.since)}. Next time is about 10% lighter, then you build back up.</p>`;
+    if(st){const nx=stallNext(S.lift);h+=`<p class="warn" style="margin:8px 0 0">No progress since ${short(st.since)}. ${!nx?'You’re building back up.':nx.w?`Next time: ${nx.w} lbs, about 10% lighter, then build back up.`:'Next time: beat one set by a rep, or swap it.'}</p>`}
     const view=bw?'e1':S.lview==='e1'?'e1':'reps';
     if(!bw)h+=`<div class="seg" style="margin:10px 0 4px">${[['reps','Reps'],['e1','Est. 1RM']].map(([v,l])=>`<button class="${v===view?'on':''}" aria-pressed="${v===view}" data-act="lview" data-v="${v}">${l}</button>`).join('')}</div>`;
     if(view==='reps')h+=repsView(S.lift);
@@ -142,13 +142,13 @@ function repsView(name){
 function liftsWeekCard(td){
   const {up,stuck}=liftsMoved(addDays(td,-7),td);
   if(!up.length&&!stuck.length)return '';
-  const row=(n,v)=>`<li><div class="grow">${esc(n)}</div>${v?`<b class="lwset">${esc(v)}</b>`:''}</li>`;
+  const row=(n,v)=>`<li><div class="grow">${esc(n)}</div>${v?`<b class="lwset">${esc(v)}</b>`:''}</li>`,next=n=>{const x=stallNext(n);return !x?'':x.w?x.w+' lbs':'+1 rep'};
   let h=`<div class="card"><h2>Lifts this week</h2>`;
   const shown=S.lwAll?up:up.slice(0,5);
   h+=up.length?`<h3 class="good">New bests · ${up.length}</h3><ul class="list lwlist">${shown.map(x=>{const i=x.lastIndexOf(' ');return row(x.slice(0,i),x.slice(i+1))}).join('')}</ul>`
       +(up.length>5?`<button class="small" data-act="lwall" style="margin:4px 0 8px">${S.lwAll?'Show fewer':`Show all ${up.length}`}</button>`:'')
     :'<p class="muted" style="margin:0">No new bests in the last 7 days.</p>';
-  if(stuck.length)h+=`<h3 class="warn">Stalled 2+ weeks · ${stuck.length}</h3><div class="muted" style="margin:-4px 0 4px">Take about 10% off and build back up.</div><ul class="list lwlist">${stuck.map(n=>row(n)).join('')}</ul>`;
+  if(stuck.length)h+=`<h3 class="warn">Stalled 2+ weeks · ${stuck.length}</h3><div class="muted" style="margin:-4px 0 4px">What to aim for next time is on the right.</div><ul class="list lwlist">${stuck.map(n=>row(n,next(n))).join('')}</ul>`;
   return h+`</div>`;
 }
 // ---------- focus muscles (from the person's own goals) ----------
@@ -316,7 +316,7 @@ function measCard(){
     return one?`<tr><td>${l}</td><td>${b}"</td></tr>`:`<tr><td>${l}</td><td>${a}"</td><td>${b}"</td><td class="${f==='waist'?'':ch>0?'good':''}">${xs.length>1?(ch>=0?'+':'')+ch+'"':'–'}</td></tr>`}).join('');
   h+=`<table class="simple"><tr><th></th>${one?`<th>${short(ds[0].date)}</th>`:`<th>${short(ds[0].date)}</th><th>${short(ds[ds.length-1].date)}</th><th>Change</th>`}</tr>${rows}</table>`;
   const up=MEAS.filter(([f])=>f!=='waist').map(([f,l])=>{const xs=ds.filter(d=>num(d[f]));return xs.length>1?[l,num(xs[xs.length-1][f])-num(xs[0][f])]:null}).filter(x=>x&&x[1]>=0.2);
-  if(up.length)h+=`<p class="good" style="margin:8px 0 0">${up.map(x=>x[0]).join(', ')} ${up.length>1?'are':'is'} growing.</p>`;
+  if(up.length)h+=`<p class="good" style="margin:8px 0 0">${andList(up.map(x=>x[0]))} ${up.length>1?'are':'is'} growing.</p>`;
   return h+`<div class="muted" style="margin-top:6px">${measDue()?'A new measurement is due. Log it on Today under Body.':'Next measurement: '+short(addDays(ds[ds.length-1].date,14))+'.'}</div></div>`;
 }
 
@@ -355,7 +355,7 @@ function musclesCard(td){
       <div class="muted">${plan.length?'In your plan: '+plan.map(esc).join(', '):'Nothing in your plan targets it directly.'}</div></div>`}
   return `<div class="card">${titled('sets','Sets per muscle',`Hard sets in the last 7 days. Aim for about ${SETS_LO}–${SETS_HI} a week for your focus muscles (★). They start from the goals you gave at setup, and you can tap a star to change them. Other muscles keep growing on less. Brighter means more sets. Tap a muscle to see what trained it.`)}
     <div style="text-align:center;margin:10px 0 4px">${bodySVG(lv,'mfig-xl',{tap:true,sel})}</div>${sel?detail:''}<ul class="mlist">${keys.map(row).join('')}</ul>
-    ${low.length?`<p class="warn" style="margin:8px 0 0">${low.join(' and ')} under ${SETS_LO} sets. Add a few in Plan.</p>`:''}</div>`;
+    ${low.length?`<p class="warn" style="margin:8px 0 0">${andList(low)} under ${SETS_LO} sets. Add a few in Plan.</p>`:''}</div>`;
 }
 // Best set ever for each lift, newest record first.
 function recordsCard(names){

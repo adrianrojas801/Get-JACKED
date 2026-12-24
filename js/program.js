@@ -97,7 +97,14 @@ const dayOf=k=>PROG().days[k]||null;
 const titleOf=k=>k==='rest'?'Rest day':(dayOf(k)?dayOf(k).t:'Workout');
 const schedOn=dateKey=>{const k=PROG().sched[parseKey(dateKey).getDay()];return k&&dayOf(k)?k:'rest'};
 // The session picked on the Workout tab for a day sticks for that day (kept on this phone, last 14 days). Without a pick, the schedule decides.
-function wpFor(d){const p=(LS.get(lsKey('wp'))||{})[d];return p&&(p==='rest'||dayOf(p))?p:schedOn(d)}
+// The session for a day: the one you picked, else the one you actually logged that day (it may not be the planned one), else the plan.
+function wpFor(d){const p=(LS.get(lsKey('wp'))||{})[d];if(p&&(p==='rest'||dayOf(p)))return p;return loggedOn(d)||schedOn(d)}
+function loggedOn(d){
+  const plan=schedOn(d);if(trained(S.workouts[wid(d,plan)]))return plan;
+  const done=workoutIndex().list.filter(([,w])=>w.date===d&&trained(w)).pop();return done?done[1].prog:null;
+}
+// A session's name on a day: as it was logged, else from the program.
+const titleOn=(d,k)=>{const w=S.workouts[wid(d,k)];return (w&&w.title)||titleOf(k)};
 function wpSave(d,p){const m=Object.assign({},LS.get(lsKey('wp')));if(p===schedOn(d))delete m[d];else m[d]=p;const ks=Object.keys(m).sort();while(ks.length>14)delete m[ks.shift()];LS.set(lsKey('wp'),m)}
 const isLegacy=()=>!!cfg().legacy;
 const goalOf=()=>(cfg().profile&&cfg().profile.goal)||'bulk';

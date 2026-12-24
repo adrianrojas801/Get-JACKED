@@ -90,6 +90,12 @@ async def main():
         check(r["stall"] and r["t"][0] == [12.5, 18, False] and "beat one set by a rep" in r["hint"],
               "A light lift where one jump would take off more than 20% keeps its weight when stalled and aims for one more rep")
 
+        r = await run("""const cp=(d,w,r)=>[d,'Chest press machine',r.map(x=>[w,x])],cl=(d,r)=>[d,'Cable lateral raise',r.map(x=>[12.5,x])];
+            const stuck=[cp(42,150,[12,11,9]),cp(35,150,[12,10,8]),cp(28,150,[11,11,9]),cp(21,150,[12,11,8])];set_history(stuck);const a=stallNext('Chest press machine');
+            set_history([...stuck,cp(14,135,[12,11,10])]);const b=stallNext('Chest press machine');
+            set_history([cl(42,[20,15,12]),cl(35,[18,15,12]),cl(28,[18,14,12]),cl(21,[17,14,12])]);return [a,b,stallNext('Cable lateral raise')]""")
+        check(r == [{"w": 135}, None, {"rep": True}], "Progress gives a stalled lift the same next step as its target: the lighter weight, or one more rep")
+
         r = await run("""set_history([[42,'Chest press machine',[[150,12],[150,11],[150,9]]],[35,'Chest press machine',[[150,12],[150,10],[150,8]]],
             [28,'Chest press machine',[[150,11],[150,11],[150,9]]],[21,'Chest press machine',[[150,12],[150,11],[150,8]]]]);
             S.workouts[D(28)+'_a'].off='light';S.workouts[D(21)+'_a'].off='sets';return tgt('Chest press machine')""")
