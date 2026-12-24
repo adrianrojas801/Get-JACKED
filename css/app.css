@@ -159,6 +159,7 @@ table.simple th{font-size:11.5px;color:var(--muted);font-weight:650;border-top:n
 ul.plain{margin:4px 0;padding-left:18px}
 ul.plain li{margin:5px 0}
 /* Athletic display type: condensed uppercase for headings, big numbers and actions; body copy stays system */
+@font-face{font-family:"Big Shoulders Display";src:url(../fonts/big-shoulders-display.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{--display:"Big Shoulders Display","Arial Narrow","Helvetica Neue",var(--font)}
 h1{font-family:var(--display)}
 .card h2{font-family:var(--display);font-size:22px;font-weight:800;text-transform:uppercase;letter-spacing:.025em;line-height:1}

@@ -1,11 +1,12 @@
 """Saving, syncing and offline, in a real browser over HTTP: server errors, two devices, live changes, long histories,
 the service worker on a weak signal, and the security headers in vercel.json.
 Supabase is tests/mock-supabase.js. Every scenario has its own browser profile, so they all run at the same time."""
-import asyncio, datetime, functools, http.server, json, os, pathlib, sys, threading
+import asyncio, datetime, functools, http.server, json, os, pathlib, re, sys, threading, time
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MOCK = (ROOT / "tests" / "mock-supabase.js").read_bytes()
+HEADERS = json.loads((ROOT / "vercel.json").read_text())["headers"]
 TODAY = datetime.date.today()
 RESULTS = []
 ago = lambda n: (TODAY - datetime.timedelta(days=n)).isoformat()
@@ -20,25 +21,55 @@ def check(ok, name, detail=""):
     print(("PASS  " if ok else "FAIL  ") + name + (f"\n      {detail}" if detail and not ok else ""), flush=True)
 
 
+class Site(http.server.ThreadingHTTPServer):
+    """The repo as Vercel would serve it, vercel.json's headers included, with the fake Supabase in place of the real one.
+    One per scenario: `down` drops every request, `status` answers with an error, `slow` holds back the paths it lists
+    (seconds), and `version` adds a line to every script, the way a new deploy changes them."""
+    daemon_threads = True
+
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), functools.partial(Handler, directory=str(ROOT)))
+        self.down, self.status, self.slow, self.version = False, 200, {}, None
+        self.url = f"http://127.0.0.1:{self.server_port}/"
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    def handle_error(self, *a): pass
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
-    """The repo as Vercel would serve it, with the fake Supabase in place of the real one."""
     def log_message(self, *a): pass
 
+    def end_headers(self):
+        for rule in HEADERS:
+            if re.fullmatch(rule["source"], self.path.split("?")[0]):
+                for h in rule["headers"]:
+                    self.send_header(h["key"], h["value"])
+        super().end_headers()
+
     def do_GET(self):
-        path = self.path.split("?")[0]
-        if path != "/vendor/supabase.js":
+        site, path = self.server, self.path.split("?")[0]
+        time.sleep(site.slow.get(path, 0))
+        if site.down:
+            self.close_connection = True; self.connection.close(); return
+        if site.status != 200:
+            return self.send_error(site.status)
+        if not path.endswith(".js"):
             return super().do_GET()
-        self.send_response(200); self.send_header("Content-Type", "text/javascript"); self.send_header("Content-Length", str(len(MOCK)))
-        self.end_headers(); self.wfile.write(MOCK)
+        body = MOCK if path == "/vendor/supabase.js" else (ROOT / path[1:]).read_bytes()
+        if site.version and path != "/sw.js":
+            body += f"\n;(window.__v = window.__v || {{}})['{path}'] = {site.version};".encode()
+        self.send_response(200); self.send_header("Content-Type", "text/javascript"); self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
 
 
-async def open_app(browser, url, docs=None, **ctx_opts):
-    ctx = await browser.new_context(viewport={"width": 390, "height": 844}, **ctx_opts)
+async def open_app(browser, site, docs=None):
+    ctx = await browser.new_context(viewport={"width": 390, "height": 844})
     rows = json.dumps(json.dumps(BASE if docs is None else docs))
     await ctx.add_init_script(f"if(!sessionStorage.getItem('mockdocs'))sessionStorage.setItem('mockdocs',{rows})")
     page = await ctx.new_page(); page.errs = []; page.set_default_timeout(10000)
     page.on("pageerror", lambda e: page.errs.append(str(e)))
-    await page.goto(url)
+    page.on("console", lambda m: "Content Security Policy" in m.text and page.errs.append(m.text))
+    await page.goto(site.url)
     await page.fill("#lem", "test@example.com"); await page.fill("#lpw", "pw12345678"); await page.click("#lbtn")
     await synced(page)
     return page
@@ -61,8 +92,8 @@ async def weigh(page, lbs):
     await page.evaluate("document.activeElement.blur()")   # the page isn't redrawn while you're typing
 
 
-async def server_error(browser, url):
-    page = await open_app(browser, url)
+async def server_error(browser, site):
+    page = await open_app(browser, site)
     await page.evaluate("RETRY_SEC.fill(0.3); __fail = {message: 'upstream error', status: 503}")
     await weigh(page, "171.7")
     told = await until(page, "S.saveNote", 8000)
@@ -83,8 +114,8 @@ async def server_error(browser, url):
     return page
 
 
-async def two_devices(browser, url):
-    page = await open_app(browser, url)
+async def two_devices(browser, site):
+    page = await open_app(browser, site)
     # The laptop logged today, and this phone hasn't heard about it yet.
     await page.evaluate(f"__docs['{D0}'] = {{date: today(), food: [{{n: 'Oatmeal', c: 300, p: 12, q: 1}}], steps: 4000}}")
     await weigh(page, "170.2"); await until(page, f"__docs['{D0}'].weight === 170.2")
@@ -103,8 +134,8 @@ async def two_devices(browser, url):
     return page
 
 
-async def live(browser, url):
-    page = await open_app(browser, url)
+async def live(browser, site):
+    page = await open_app(browser, site)
     await page.wait_for_timeout(600)
     n = await page.evaluate("__calls.filter(c => c[0] === 'docs').length")
     await page.evaluate("__live({coll: 'days', id: today(), data: {date: today(), food: [{n: 'Pho', c: 600, p: 35, q: 1}], steps: 5100}})")
@@ -128,11 +159,11 @@ async def live(browser, url):
     return page
 
 
-async def long_history(browser, url):
+async def long_history(browser, site):
     docs = dict(BASE)
     for i in range(1, 1301):
         docs[f"days/{ago(i)}"] = {"date": ago(i), "food": [], "weight": 170}
-    page = await open_app(browser, url, docs)
+    page = await open_app(browser, site, docs)
     n = await page.evaluate("Object.keys(S.days).length")
     check(n == 1300, "All days load when there are more than 1,000 (the API's limit for one request)", n)
     await page.wait_for_timeout(600)
@@ -143,8 +174,8 @@ async def long_history(browser, url):
     return page
 
 
-async def full_phone(browser, url):
-    page = await open_app(browser, url)
+async def full_phone(browser, site):
+    page = await open_app(browser, site)
     await page.evaluate("""() => {window.__fail = {message: 'upstream error', status: 503}; writeCopy(); let s = 'x'.repeat(1 << 20);
       while (s.length > 8) {try {localStorage.setItem('fill' + Math.random(), s)} catch (e) {s = s.slice(0, s.length >> 1)}}}""")
     await page.evaluate("(() => {const d = dayDoc(today()); d.note = 'n'.repeat(100); putDay(today(), d)})()"); await page.wait_for_timeout(200)
@@ -153,8 +184,8 @@ async def full_phone(browser, url):
     return page
 
 
-async def sign_out(browser, url):
-    page = await open_app(browser, url)
+async def sign_out(browser, site):
+    page = await open_app(browser, site)
     await page.evaluate("RETRY_SEC.fill(60); __fail = {message: 'upstream error', status: 503}")
     await weigh(page, "169"); await page.click("#me")
     await page.click("button[data-act=signout]")
@@ -165,26 +196,77 @@ async def sign_out(browser, url):
     return page
 
 
-SCENARIOS = [server_error, two_devices, live, long_history, full_phone, sign_out]
+async def ready(page):
+    """The service worker is running this page and has the whole set of files saved."""
+    await page.evaluate("navigator.serviceWorker.ready")
+    ok = await until(page, "navigator.serviceWorker.controller", 8000)
+    names = await page.evaluate("caches.keys().then(async k => (await (await caches.open(k[0])).keys()).map(r => new URL(r.url).pathname))")
+    return ok and "/js/app.js" in names and "/" in names and "/fonts/big-shoulders-display.woff2" in names
+
+
+async def no_signal(browser, site):
+    page = await open_app(browser, site)
+    check(await ready(page), "The app's files are saved on the phone the first time it opens")
+    site.down = True; await page.evaluate("sessionStorage.setItem('mockoffline', '1'); writeCopy()")
+    await page.reload(); await until(page, "S.loaded")
+    check(await page.locator("#hero .ring").count() == 3, "With no signal at all, the app opens with your data")
+    font = await page.evaluate('document.fonts.load("800 20px \\"Big Shoulders Display\\"").then(f => f.length)')
+    check(font == 1, "The heading font works offline")
+    site.down = False; site.status = 503
+    await page.reload(); await until(page, "S.loaded")
+    check(await page.locator("#hero .ring").count() == 3, "When the site answers with an error, the saved copy opens instead")
+    return page
+
+
+async def weak_signal(browser, site):
+    versions = "Object.values(window.__v || {}).join()"
+    page = await open_app(browser, site); await ready(page)
+    site.version = 2
+    await page.reload(); await synced(page)
+    new = await page.evaluate(versions)
+    check(set(new.split(",")) == {"2"} and len(new.split(",")) == 12, "A new version shows up the first time the app opens with a good signal", new)
+    site.version = 3; site.slow = {"/js/plan.js": 6}   # everything arrives quickly except one file
+    t0 = time.time(); await page.reload(); await synced(page); took = time.time() - t0
+    check(took < 5.5, "On a weak signal the app opens from the phone within a few seconds", f"{took:.1f} s")
+    got = await page.evaluate(versions)
+    check(set(got.split(",")) == {"2"}, "It never mixes old and new files", got)
+    await page.wait_for_timeout(3500); site.slow = {}; site.down = True
+    await page.reload(); await synced(page); got = await page.evaluate(versions)
+    check(set(got.split(",")) == {"3"}, "The slow download finishes in the background and is used next time", got)
+    return page
+
+
+async def headers(browser, site):
+    page = await open_app(browser, site)
+    for tab in ("workout", "progress", "plan", "today"):
+        await page.click(f"nav button[data-tab={tab}]"); await page.wait_for_timeout(150)
+    blob = """(type, src) => new Promise(r => {const i = new Image(); i.onload = () => r(true); i.onerror = () => r(false);
+      const c = document.createElement('canvas'); c.width = c.height = 2; c.toBlob(b => {i.src = URL.createObjectURL(b)})})"""
+    check(await page.evaluate(blob) and not page.errs, "Every screen and photo previews work under the security headers", page.errs)
+    leaks = await page.evaluate("""async () => {const out = []; for (const f of [() => fetch('https://example.com/'), () => {const s = document.createElement('script'); s.textContent = 'window.__x = 1'; document.body.append(s); return Promise.reject()}])
+      try {await f(); out.push('allowed')} catch (e) {out.push('blocked')} return [...out, window.__x || 0]}""")
+    check(leaks == ["blocked", "blocked", 0], "The page can't run injected scripts or send data to another site", leaks)
+    page.errs.clear()   # the two blocked attempts above are reported here on purpose
+    return page
+
+
+SCENARIOS = [server_error, two_devices, live, long_history, full_phone, sign_out, no_signal, weak_signal, headers]
 
 
 async def main():
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(ROOT)))
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{srv.server_port}/"
-
     async def run(fn):
+        site = Site()
         try:
-            page = await fn(browser, url)
+            page = await fn(browser, site)
             check(not page.errs, f"No JavaScript errors ({fn.__name__})", page.errs)
             await page.context.close()
         except Exception as e:
             check(False, f"{fn.__name__} ran to the end", str(e)[:600])
+        site.shutdown()
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         await asyncio.gather(*(run(fn) for fn in SCENARIOS))
         await browser.close()
-    srv.shutdown()
     bad = [n for ok, n in RESULTS if not ok]
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
