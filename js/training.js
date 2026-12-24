@@ -54,13 +54,20 @@ const targetText=(t,n)=>{const same=t.every(x=>x.w===t[0].w);return same?`${wTex
 // The short reason next to today's target: "+1 rep", "+10 lbs", or a back-off after a stall. First time: what to pick.
 // The target line already shows the numbers, so this stays a few words.
 function hint(last,ex,stall){
-  if(!last)return `First time: a weight you can do for ${ex.r.split('-')[0]} reps with 1–2 left.`;
+  if(!last)return `First time: a weight you can do for ${repRange(ex)[0]} reps with 1–2 left.`;
   const hi=repRange(ex)[1],top=Math.max(...last.sets.map(s=>num(s.w)||0)),plan=planned(last,ex);
   const all=plan.length>=ex.s&&plan.every(s=>num(s.r)>=hi);
   if(all)return top>0?`<span class="good">+${jumpFor(ex)} lbs</span>`:`<span class="good">Top of the range: add ${jumpFor(ex)} lbs</span>`;
   if(stall){if(backoffFor(last,ex,stall)!=null)return `<span class="warn">No progress since ${short(stall.since)}: about 10% lighter, then build back up.</span>`;
     if(top>=stall.w*0.95)return `<span class="warn">No progress since ${short(stall.since)}: beat one set by a rep, or swap it.</span>`}
   return '+1 rep';
+}
+// What a stalled lift should do next, for Progress: {w} to drop to, {rep:true} to beat one set by a rep, or null when
+// it's already lighter and building back up. Same decision as the target on the Workout tab.
+function stallNext(n){
+  const st=stallOf(n),last=st&&lastFor(n,today());if(!last)return null;
+  const ex=progEx(n)||{n,r:'8-12',s:last.sets.length},w=backoffFor(last,ex,st);
+  return w!=null?{w}:Math.max(...last.sets.map(s=>num(s.w)||0))>=st.w*0.95?{rep:true}:null;
 }
 // ---------- lift stats (shared by the workout hints, finish summary, Progress and records) ----------
 const setsDone=e=>(e.sets||[]).filter(s=>s.d&&num(s.r));
@@ -74,12 +81,11 @@ function bestSet(e){
 // Once a lift has weighted sessions, bodyweight-only ones are left out so the numbers stay comparable.
 function liftHistory(name,upTo,excludeId){
   const out=[];
-  for(const [id,w] of Object.entries(S.workouts)){
-    if(!w||id===excludeId||(upTo&&w.date>upTo))continue;
-    let b=null;for(const e of w.ex||[])if(sameLift(e.n,name)){const x=bestSet(e);if(x&&(!b||x.v>b.v))b=x}
+  for(const {id,w,ex} of sessionsOf(name)){
+    if(id===excludeId||(upTo&&w.date>upTo))continue;
+    let b=null;for(const e of ex){const x=bestSet(e);if(x&&(!b||x.v>b.v))b=x}
     if(b)out.push(Object.assign({id,date:w.date,skip:isOff(w)||tiredIn(w,name)},b));
   }
-  out.sort((a,b)=>a.date.localeCompare(b.date));
   return out.some(x=>!x.bw)?out.filter(x=>!x.bw):out;
 }
 const bestOf=hist=>hist.reduce((m,x)=>!m||x.v>m.v?x:m,null);
@@ -88,13 +94,13 @@ const daysBetween=(a,b)=>Math.round((parseKey(b)-parseKey(a))/864e5);
 // order), the best set's e1rm v, and skip (an off day, or tired from earlier work).
 function liftSessions(name,upTo,excludeId){
   const out=[];
-  for(const [id,w] of Object.entries(S.workouts)){
-    if(!w||id===excludeId||(upTo&&w.date>upTo))continue;
-    const sets=[];for(const e of w.ex||[])if(sameLift(e.n,name))sets.push(...setsDone(e));if(!sets.length)continue;
+  for(const {id,w,ex} of sessionsOf(name)){
+    if(id===excludeId||(upTo&&w.date>upTo))continue;
+    const sets=ex.flatMap(setsDone);if(!sets.length)continue;
     const W=Math.max(...sets.map(s=>num(s.w)||0)),reps=sets.filter(s=>(num(s.w)||0)===W).map(s=>num(s.r));
-    out.push({id,date:w.date,up:w.updated||0,W,reps,v:Math.max(...sets.map(s=>num(s.w)>0?e1rm(num(s.w),num(s.r)):num(s.r))),skip:isOff(w)||tiredIn(w,name)});
+    out.push({id,date:w.date,W,reps,v:Math.max(...sets.map(s=>num(s.w)>0?e1rm(num(s.w),num(s.r)):num(s.r))),skip:isOff(w)||tiredIn(w,name)});
   }
-  return out.sort((a,b)=>a.date.localeCompare(b.date)||a.up-b.up);
+  return out;
 }
 // Progress, the double-progression way (adding reps and adding weight both count): a session moves the lift forward
 // when it uses more weight than the last session that moved it, or the same weight for more total reps over the same
@@ -117,18 +123,23 @@ function stallOf(name,upTo,excludeId){
   return {n:after.length,since:ref.date,w:ref.W,best:best.date};
 }
 // One entry per lift (names that differ only in capitals or spaces count once), spelled as most recently logged.
-const liftNames=()=>{const m=new Map();for(const w of Object.values(S.workouts).filter(Boolean).sort((a,b)=>b.date.localeCompare(a.date)))
-  for(const e of w.ex||[])if(setsDone(e).length&&!m.has(liftKey(e.n)))m.set(liftKey(e.n),e.n);return [...m.values()].sort()};
+const liftNames=()=>workoutIndex().names;
 const volumeOf=w=>(w.ex||[]).reduce((a,e)=>a+setsDone(e).reduce((x,s)=>x+(num(s.w)||0)*num(s.r),0),0);
 const trained=w=>!!w&&(w.ex||[]).some(e=>setsDone(e).length);
 
 // ---------- timer ----------
-const TM={end:0,iv:null};
-function startTimer(sec){pushEndpoint();TM.end=Date.now()+sec*1000;TM.buzzed=false;$('#timer').classList.add('show');$('#timer').classList.remove('over');clearInterval(TM.iv);TM.iv=setInterval(tick,250);tick()}
+// The end time is also kept on the phone (keepRest), so a rest carries on if the phone closes the app in the middle of it.
+const TM={end:0,iv:null},REST_OVER=90;   // seconds the "Rest done" bar stays up
+function startTimer(sec){pushEndpoint();runTimer(Date.now()+sec*1000)}
+function runTimer(end){TM.end=end;TM.buzzed=false;$('#timer').classList.add('show');$('#timer').classList.remove('over');clearInterval(TM.iv);TM.iv=setInterval(tick,250);keepRest();tick()}
+const keepRest=()=>LS.set(lsKey('rest'),TM.end);
+function restoreTimer(){const end=num(LS.get(lsKey('rest')));if(!end||TM.iv)return;
+  if(Date.now()-end>REST_OVER*1000){LS.del(lsKey('rest'));return}
+  runTimer(end);TM.buzzed=end<Date.now();TM.armed=true;disarmRest()}   // the bar is on screen again, so no push for this rest
 function tick(){const left=Math.round((TM.end-Date.now())/1000);const el=$('#tleft');
-  if(left<=0){el.textContent='Rest done. Go!';$('#timer').classList.add('over');if(!TM.buzzed){TM.buzzed=true;try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}if(left<-90)stopTimer();return}
+  if(left<=0){el.textContent='Rest done. Go!';$('#timer').classList.add('over');if(!TM.buzzed){TM.buzzed=true;try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}if(left<-REST_OVER)stopTimer();return}
   el.textContent=Math.floor(left/60)+':'+pad(left%60)}
-function stopTimer(){clearInterval(TM.iv);TM.iv=null;$('#timer').classList.remove('show','over');disarmRest()}
+function stopTimer(){clearInterval(TM.iv);TM.iv=null;LS.del(lsKey('rest'));$('#timer').classList.remove('show','over');disarmRest()}
 // Rest alert: the page can't run while the phone is locked, so when you leave the app mid-rest the rest-alert function pushes "Rest done" at the end time.
 // Needs reminders turned on (the same push subscription). Coming back to the app cancels it, since the timer is on screen again.
 async function armRest(){
@@ -148,4 +159,4 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(TM.iv&&TM.end-Date.now()>=3000){TM.armed=true;armRest()}}
   else if(TM.armed)disarmRest();
 });
-$('#timer').addEventListener('click',e=>{const t=e.target.dataset.t;if(!t)return;if(t==='stop')return stopTimer();TM.end+= +t*1000;if(TM.end-Date.now()>0)$('#timer').classList.remove('over');tick()});
+$('#timer').addEventListener('click',e=>{const t=e.target.dataset.t;if(!t)return;if(t==='stop')return stopTimer();TM.end+= +t*1000;keepRest();if(TM.end-Date.now()>0)$('#timer').classList.remove('over');tick()});

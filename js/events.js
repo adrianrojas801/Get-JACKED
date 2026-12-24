@@ -11,10 +11,16 @@ $('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   else if(same){window.scrollTo(0,Math.min(y0,Math.max(0,document.documentElement.scrollHeight-innerHeight)));glideTop()}
   else{window.scrollTo(0,0);void m.offsetWidth;m.classList.add('enter');clearTimeout(m._et);m._et=setTimeout(()=>m.classList.remove('enter'),450)}});
 const app=$('#app');
+// Keyboard: Escape closes a sheet, and Enter or Space taps things that act as buttons but aren't one.
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&S.sheet){const b=$('.sheet [data-act=camx],.sheet [data-act=sheetx]');if(b){e.preventDefault();b.click()}}
+  else if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('[role=button]')){e.preventDefault();e.target.click()}
+});
 app.addEventListener('input',e=>{
   const el=e.target,ds=el.dataset;
   if(el.id==='snaptxt'||el.id==='camnote'){S.snapTxt=el.value;return}
-  if(el.id==='fsearch'){const q=el.value.trim().toLowerCase();app.querySelectorAll('.sheet .fgroup').forEach(g=>{let any=false;g.querySelectorAll('.chips button').forEach(b=>{const on=!q||b.textContent.toLowerCase().includes(q);b.hidden=!on;any=any||on});g.hidden=!any});return}
+  if(el.id==='fsearch'){S.fq=el.value;filterFoods();return}
+  if(el.id==='cn'){el.dataset.auto='';return}
   if(el.id&&el.id.startsWith('in_')){S.draft=Object.assign({},S.draft,{[el.id]:el.value});return}
   if(el.id==='reqplan'){S.reqDraft=el.value;return}
   if(ds.sched!=null){const s=clone(cfg());if(!s.program)return;s.program.sched[+ds.sched]=el.value;putSettings(s);render();return}
@@ -26,7 +32,7 @@ app.addEventListener('input',e=>{
       else if(ds.pf==='inc'){const v=num(el.value);if(v>0)x.inc=Math.min(50,v);else delete x.inc}
       else{const v=num(el.value);if(v==null)return;x[ds.pf]=ds.pf==='s'?Math.max(1,Math.min(10,Math.round(v))):Math.max(0,Math.min(600,Math.round(v)))}}
     putSettings(s,700);return}
-  if(ds.sn!=null&&S.snap&&S.snap.items){const x=S.snap.items[+ds.sn];if(x){x[ds.sf]=ds.sf==='n'?el.value:(num(el.value)||0)}return}
+  if(ds.sn!=null&&S.snap&&S.snap.items){const x=S.snap.items[+ds.sn];if(x){x[ds.sf]=ds.sf==='n'?el.value:(num(el.value)||0);const t=$('#snaptot');if(t)t.textContent=snapTotal(S.snap.items)}return}
   if(ds.day){const d=dayDoc(S.dk);d[ds.day]=el.type==='checkbox'?el.checked:(ds.day==='note'?el.value:num(el.value));putDay(S.dk,d,el.type==='checkbox'?0:700);if(el.type==='checkbox')render();else if(ds.day==='steps')S.needRender=true}
   else if(ds.w!=null&&ds.f){const w=curWorkout();const s=w.ex[+ds.w].sets[+ds.s];s[ds.f]=el.value===''?'':+el.value;putWorkout(w,700);if(ds.f==='w')refreshPlates(w,+ds.w,+ds.s)}
   else if(ds.pre!=null){const s=clone(cfg());const ps=clone(presets());const p=ps[+ds.pre];p[ds.pf]=ds.pf==='n'||ds.pf==='g'?el.value:(num(el.value)||0);s.presets=ps;putSettings(s,700)}
@@ -54,7 +60,8 @@ app.addEventListener('click',e=>{
   {const t=e.target.closest('.tag[data-act=sstoggle]');if(t){const before=clone(curWorkout()),w=curWorkout(),g=(w.ex[+t.dataset.i]||{}).ss;if(!g)return;
     const off=(w.ssOff||[]).includes(g);w.ssOff=off?w.ssOff.filter(x=>x!==g):[...(w.ssOff||[]),g];putWorkout(w);render();
     toast(off?`Superset ${g} back on`:`Superset ${g} off for today`,()=>putWorkout(before));return}}
-  const b=e.target.closest('button');if(!b||!b.dataset.act)return;const ds=b.dataset,act=ds.act,i=+ds.i;
+  // A note cut to one line isn't a button (its text should still be selectable), but tapping it opens it.
+  const b=e.target.closest('button,.exnote');if(!b||!b.dataset.act)return;const ds=b.dataset,act=ds.act,i=+ds.i;
   if(act==='day'){S.dk=addDays(S.dk,+ds.v);if(S.dk>today())S.dk=today();render()}
   else if(act==='offask'){S.offAsk=!S.offAsk;render()}
   else if(act==='offday'){const before=clone(curWorkout()),w=curWorkout(),v=ds.v;S.offAsk=false;
@@ -65,7 +72,7 @@ app.addEventListener('click',e=>{
   else if(act==='gotoday'){S.dk=today();render()}
   else if(act==='startw'){S.wd=S.dk;S.wp=wpFor(S.dk);S.exOpen=null;S.tab='workout';render();glideTop()}
   else if(act==='qedit'){S.qedit=!S.qedit;render()}
-  else if(act==='foods'){S.sheet='foods';S.qedit=false;render();probeEstimates()}
+  else if(act==='foods'){S.sheet='foods';S.fq='';S.qedit=false;render();probeEstimates()}
   else if(act==='sheetx'){S.sheet=null;S.qedit=false;render()}
   else if(act==='bodymore'){S.bodyMore=!S.bodyMore;render()}
   else if(act==='intake')submitIntake();
@@ -107,8 +114,8 @@ app.addEventListener('click',e=>{
   else if(act==='snapdrop'){dropSnap(i);S.snap=null;render()}
   else if(act==='snapdel'){if(S.snap&&S.snap.items){S.snap.items.splice(i,1);render()}}
   else if(act==='snapcancel'||act==='camx'){clearSnap();if(S.sheet==='cam')S.sheet=null;render()}
-  else if(act==='snapadd'){const items=(S.snap&&S.snap.items||[]).filter(x=>String(x.n).trim());if(!items.length)return;
-    const d=dayDoc(S.dk);for(const x of items)addFood(d,x,Math.max(1,Math.round(+x.q||1)));
+  else if(act==='snapadd'){const items=(S.snap&&S.snap.items||[]).filter(x=>String(x.n).trim()&&quarters(x.q)>0);if(!items.length)return;
+    const d=dayDoc(S.dk);for(const x of items)addFood(d,x,quarters(x.q));
     putDay(S.dk,d);
     const sv=$('#snapsave');if(sv&&sv.checked){const st=clone(cfg());const ps=clone(presets());for(const x of items){const n=String(x.n).trim();if(!ps.some(y=>y.n===n))ps.push({g:'Snapped',n,c:+x.c||0,p:+x.p||0})}st.presets=ps;putSettings(st)}
     clearSnap();S.sheet=null;S.qedit=false;render()}
@@ -120,7 +127,7 @@ app.addEventListener('click',e=>{
       const b=bestSet({sets:[s]}),before=bestSet({sets:ex.sets.filter(x=>x!==s)});
       const pr=b&&(!before||before.bw!==b.bw||b.v>before.v)&&isBest(b,ex.n,w.date,wid(w.date,w.prog));
       const nx=nextOpen(w,i);S.exOpen=nx;
-      putWorkout(w);render();startTimer(restOf(w,ex));
+      putWorkout(w);render();if(nx<0)stopTimer();else startTimer(restOf(w,ex));   // nothing left to rest for after the last set
       if(nx!==i){const c=$('.exopen');if(c)c.scrollIntoView({block:'start',behavior:'smooth'})}
       if(pr){toast(`New best: ${ex.n} ${b.top}`);try{navigator.vibrate&&navigator.vibrate([60,40,120])}catch(x){}}}
     else{s.d=false;putWorkout(w);render()}}
@@ -166,6 +173,10 @@ app.addEventListener('click',e=>{
   else if(act==='lwall'){S.lwAll=!S.lwAll;render()}
   else if(act==='lview'){S.lview=ds.v;render()}
   else if(act==='psec'){S.psec=ds.v;S.showCheckin=false;render();glideTop()}
+  else if(act==='wrange'){S.wrange=+ds.v;render()}
+  else if(act==='hmonth'){const d=parseKey(ds.m+'-01');d.setMonth(d.getMonth()+(+ds.v));S.hMonth=keyOf(d).slice(0,7);S.hDay=null;render()}
+  else if(act==='hday'){S.hDay=S.hDay===ds.d?null:ds.d;render()}
+  else if(act==='hopen'){const w=S.workouts[ds.id];if(!w)return;S.wd=w.date;S.wp=w.prog;S.exOpen=null;S.swap=null;S.reorder=false;S.tab='workout';render();scrollTo(0,0)}
   else if(act==='recall'){S.recAll=!S.recAll;render()}
   else if(act==='adjcal'){const s=clone(cfg());s.cal=T().cal+(+ds.v);s.calAdj=weekStart(today());s.calAdjOn=today();putSettings(s);render()}
   else if(act==='focus'){const s=clone(cfg()),f=focusList();s.focus=f.includes(ds.k)?f.filter(k=>k!==ds.k):[...f,ds.k];putSettings(s);render()}
@@ -187,8 +198,8 @@ app.addEventListener('click',e=>{
   else if(act==='signout'){signOut()}
   else if(act==='pwchange'){changePassword()}
   else if(act==='namesave'){saveName()}
-  else if(act==='copy'){const txt=JSON.stringify({settings:S.settings,days:S.days,workouts:S.workouts});S.copyText=null;
-    Promise.resolve().then(()=>navigator.clipboard.writeText(txt)).then(()=>{S.copied=true;render();setTimeout(()=>{S.copied=false;render()},2500)}).catch(()=>{S.copyText=txt;render()})}
+  else if(act==='copy'||act==='copysum'){const txt=act==='copy'?JSON.stringify({settings:S.settings,days:S.days,workouts:S.workouts}):summaryText();S.copyText=null;
+    Promise.resolve().then(()=>navigator.clipboard.writeText(txt)).then(()=>{S.copied=act==='copy'?'all':'sum';render();setTimeout(()=>{S.copied=false;softRender()},2500)}).catch(()=>{S.copyText=txt;render()})}
 });
 
 // ---------- swipe a sheet down to close it ----------
@@ -247,12 +258,24 @@ function endDrag(e){if(!DR||e.pointerId!==DR.id)return;const order=[...DR.list.c
   const w=curWorkout();if(order.length===w.ex.length&&!order.every((v,k)=>v===k)){w.ex=order.map(k=>w.ex[k]);putWorkout(w)}render()}
 app.addEventListener('pointerup',endDrag);app.addEventListener('pointercancel',endDrag);
 
+// The day changes while the app is open or in the background. Whatever was showing the old "today" moves to the new one,
+// except a workout still under way at midnight, which keeps logging to the day it started.
+const LIVE_MS=3*3600*1000;let dayNow=today();
+const midWorkout=()=>{const w=S.wp&&S.workouts[wid(S.wd,S.wp)];return !!(w&&wLive(w)&&!w.done&&Date.now()-(w.updated||0)<LIVE_MS)};
+function rollDay(){
+  const was=dayNow,td=today();if(td===was)return;dayNow=td;
+  if(S.dk===was)S.dk=td;
+  if(S.wd===was&&!midWorkout()){S.wd=td;S.wp=null;S.exOpen=null;S.swap=null}
+  if(S.loaded)softRender();
+}
+setInterval(rollDay,30000);
+
 // Coming back after a while: start again at the top of Today. A fresh launch always opens on Today (S.tab starts as 'today').
 // Skipped while a rest timer is running, so a workout isn't pulled out from under you.
 const AWAY_MS=10*60*1000;let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='hidden'){hiddenAt=Date.now();return}
-  const away=hiddenAt?Date.now()-hiddenAt:0;hiddenAt=0;
+  const away=hiddenAt?Date.now()-hiddenAt:0;hiddenAt=0;rollDay();
   if(away<AWAY_MS||!S.loaded||TM.iv)return;
-  S.tab='today';S.sheet=null;S.swap=null;S.flash=null;S.dk=today();render();scrollTo(0,0);
+  S.tab='today';S.sheet=null;S.swap=null;S.flash=null;S.dk=today();if(!midWorkout()){S.wd=today();S.wp=null;S.exOpen=null}render();scrollTo(0,0);
 });

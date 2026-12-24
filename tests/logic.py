@@ -1,12 +1,11 @@
 """Coaching logic scenarios: targets, stalls, back-offs and other rules, checked against made-up training histories.
 Each scenario builds a history in the page and calls the app's own functions, so the rules in docs/EVIDENCE.md are
 tested the way the app applies them. Runs against tests/mock-supabase.js, like smoke.py."""
-import asyncio, json, os, pathlib, sys
+import asyncio, json, os, sys
 from playwright.async_api import async_playwright
+from webapp import Site
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-MOCK = (ROOT / "tests" / "mock-supabase.js").read_text()
-URL = (ROOT / "index.html").as_uri()
+URL = Site().url
 RESULTS = []
 
 PROGRAM = {"days": {"a": {"t": "A", "ex": [
@@ -49,14 +48,11 @@ async def main():
     errors = []
     async with async_playwright() as p:
         browser = await p.chromium.launch()
-        ctx = await browser.new_context(viewport={"width": 390, "height": 844})
+        ctx = await browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
         seed = {"settings/main": {"cal": 2750, "pro": 160, "goal": 173, "program": PROGRAM}}
         await ctx.add_init_script(f"if(!sessionStorage.getItem('mockdocs'))sessionStorage.setItem('mockdocs',{json.dumps(json.dumps(seed))})")
         page = await ctx.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
-        await page.route("**/vendor/supabase.js", lambda r: r.fulfill(body=MOCK, content_type="text/javascript"))
-        await page.route("https://fonts.googleapis.com/**", lambda r: r.abort())
-        await page.route("https://fonts.gstatic.com/**", lambda r: r.abort())
         await page.goto(URL)
         await page.fill("#lem", "test@example.com"); await page.fill("#lpw", "pw12345678"); await page.click("#lbtn")
         await page.wait_for_function("() => S.loaded && typeof stallOf === 'function'", timeout=10000)
@@ -93,6 +89,12 @@ async def main():
             [28,'Cable lateral raise',[[12.5,18],[12.5,14],[12.5,12]]],[21,'Cable lateral raise',[[12.5,17],[12.5,14],[12.5,12]]]]);return tgt('Cable lateral raise')""")
         check(r["stall"] and r["t"][0] == [12.5, 18, False] and "beat one set by a rep" in r["hint"],
               "A light lift where one jump would take off more than 20% keeps its weight when stalled and aims for one more rep")
+
+        r = await run("""const cp=(d,w,r)=>[d,'Chest press machine',r.map(x=>[w,x])],cl=(d,r)=>[d,'Cable lateral raise',r.map(x=>[12.5,x])];
+            const stuck=[cp(42,150,[12,11,9]),cp(35,150,[12,10,8]),cp(28,150,[11,11,9]),cp(21,150,[12,11,8])];set_history(stuck);const a=stallNext('Chest press machine');
+            set_history([...stuck,cp(14,135,[12,11,10])]);const b=stallNext('Chest press machine');
+            set_history([cl(42,[20,15,12]),cl(35,[18,15,12]),cl(28,[18,14,12]),cl(21,[17,14,12])]);return [a,b,stallNext('Cable lateral raise')]""")
+        check(r == [{"w": 135}, None, {"rep": True}], "Progress gives a stalled lift the same next step as its target: the lighter weight, or one more rep")
 
         r = await run("""set_history([[42,'Chest press machine',[[150,12],[150,11],[150,9]]],[35,'Chest press machine',[[150,12],[150,10],[150,8]]],
             [28,'Chest press machine',[[150,11],[150,11],[150,9]]],[21,'Chest press machine',[[150,12],[150,11],[150,8]]]]);
@@ -165,6 +167,19 @@ async def main():
               "Bulk: gaining about 0.35 lb a week through normal daily swings gets no calorie change")
         r = await tr("set_weights(0.35,28,165,2.5)")
         check(r["adj"] == 0, "Bulk: a 2.5 lb water spike in the last few days doesn't trigger a calorie cut")
+        # What they burn in a day: calories eaten, minus what the weight trend says was stored.
+        burn = lambda js: run(js + ";return dailyBurn(today())")
+        eat = "const eat=(c,skip=99,from=0)=>{for(let i=from;i<28;i++)if(i%skip)(S.days[D(i)]=S.days[D(i)]||{date:D(i)}).food=[{n:'x',c,p:100,q:1}]};"
+        r = await burn(eat + "set_weights(0.5);eat(2800)")
+        check(r and 2450 <= r["cal"] <= 2650 and 50 <= r["err"] <= 300, "Eating 2,800 and gaining half a pound a week means burning about 2,550")
+        r = await burn(eat + "set_weights(-1);eat(2000)")
+        check(r and 2400 <= r["cal"] <= 2600, "Eating 2,000 and losing a pound a week means burning about 2,500")
+        full = await burn(eat + "set_weights(0);eat(2400,7)")
+        half = await burn(eat + "set_weights(0);eat(2400,7);for(let i=0;i<28;i+=7)S.days[D(i)].food=[{n:'coffee',c:150,p:1,q:1}]")
+        check(full and full == half, "Half-logged days are left out of the average instead of dragging it down")
+        r = [await burn(eat + "set_weights(0);eat(2400,99,12)"), await burn(eat + "set_weights(0,10);eat(2400)")]
+        check(r == [None, None], "With too few days of food or too few weigh-ins it says nothing")
+
         r = await tr("set_weights(-0.4)")
         check(r["adj"] == 150 and "Add about 150 cal" in r["text"], "Bulk: losing weight for 4 weeks adds 150 calories")
         r = await tr("set_weights(1.3)")

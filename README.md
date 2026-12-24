@@ -20,10 +20,11 @@ New to the repo? Read **Start here**, then **How the app works**. Rules for comm
 | `css/app.css` | All styles. |
 | `sw.js` | Service worker. Caches the app's own files so it opens offline, and shows push reminders. |
 | `config.js` | Supabase URL and **publishable** key. Public on purpose: row-level security (RLS) keeps data private. |
-| `vendor/supabase.js` | supabase-js, kept in the repo so there's no CDN. |
+| `vendor/supabase.js`, `fonts/` | supabase-js and the heading font, kept in the repo so nothing loads from a CDN. |
+| `vercel.json` | Security headers. The Content-Security-Policy lists the Supabase host, so update it if the project in `config.js` changes. |
 | `supabase/migrations/` | Every database change, applied in order. |
 | `supabase/functions/` | Three optional server functions: `food-estimate`, `send-reminders` and `rest-alert`. |
-| `tests/` | Syntax, SQL, database-rules and browser smoke tests. |
+| `tests/` | Syntax, SQL, database-rules, sync and browser tests. |
 | `docs/EVIDENCE.md` | The research or practice behind every coaching rule. |
 | `.github/workflows/` | `ci.yml` (every PR), `deploy.yml` (after CI passes on `main`). |
 
@@ -47,8 +48,8 @@ The scripts in `js/` share one global scope and load in this order, so a file ca
 - **No framework.** `render()` (in `plan.js`) builds an HTML string for the current tab and sets `#app.innerHTML`. State lives in the global object `S`. `softRender()` re-renders without losing your place.
 - **Events.** One click, change and input handler per type in `events.js` reads `data-act="..."` from the tapped element. To add a button, put `data-act="mything"` on it and add a branch for it there.
 - **Data adapter.** The UI never calls Supabase for its data. It uses `makeDb(uid)` in `app.js`, which looks like a document store: `doc(path).get/set/update/onSnapshot`. Paths are `days/<YYYY-MM-DD>`, `workouts/<date>_<program>` and `settings/main`. Behind it, everything is one table, `docs`.
-- **Saving.** `save()` writes taps right away and waits about 700 ms after typing stops. It writes one document at a time, retries once, and flushes when you leave the page. If a save takes over 5 seconds the status says "Not saved yet…". `update` means a partial merge (`patch_doc`), so two phones don't overwrite each other. `set` replaces the whole doc.
-- **Live sync.** Realtime on `docs` pushes changes between a person's devices. The app waits for days, workouts and settings before drawing Today, so it never shows an empty screen that looks like lost data.
+- **Saving.** `save()` writes taps right away and waits about 700 ms after typing stops. It writes one document at a time, retries once, and flushes when you leave the page. A write that still fails is kept on the phone and tried again until it goes through; nothing is dropped. If a save takes over 5 seconds the status says "Not saved yet…". `update` means a partial merge (`patch_doc`), so two phones don't overwrite each other. `set` replaces the whole doc.
+- **Live sync.** Realtime on `docs` pushes changes between a person's devices. Coming back to the app fetches only what changed since last time. The app waits for days, workouts and settings before drawing Today, so it never shows an empty screen that looks like lost data.
 - **Offline.** The last synced data is kept in localStorage and unsent writes are kept in an outbox. Supabase is still the source of truth, and its data replaces the copy when it connects. Never cache Supabase responses in `sw.js`.
 - **Programs.** Each person's program is in their `settings/main` doc. Read it with `PROG()`, `dayOf()`, `titleOf()` and `schedOn()`. Never hard-code a program.
 - **Coaching math lives in one place each.** What to lift today: `targetFor()`. Weight changes and calorie advice: `weightTrend()`. Hard sets per muscle: `muscleWork()`. Use these helpers instead of re-deriving. `CLAUDE.md` lists them all.
@@ -58,7 +59,7 @@ The scripts in `js/` share one global scope and load in this order, so a file ca
 
 - **Today:** progress rings, today's workout, six top foods, the food log, a short body card. **Add foods** opens the full list. The camera button next to it appears only when photo estimates are set up.
 - **Workout:** one open exercise at a time with sets, a target, and a rest timer.
-- **Progress:** Body, Lifts and Friends. A section with no data yet is hidden or one line.
+- **Progress:** Body, Lifts and Friends. Lifts ends with a calendar of every workout. A section with no data yet is hidden or one line.
 - **Plan:** targets and the program editor. Account (top-right initial) has sharing, steps, reminders and intake requests for the admin.
 
 ### Data model
@@ -90,9 +91,11 @@ deno check supabase/functions/*/index.ts    # type-checks the Edge Functions (np
 python3 tests/check_sql.py                  # migrations parse, RLS on every table, no anon grants (needs: pip install pglast)
 python3 tests/check_db.py                   # runs migrations on a local Postgres 16+ and checks who can read or write what
 python3 tests/smoke.py                      # headless browser: sign-in, intake, save, reload, all tabs (needs Playwright + Chromium)
+python3 tests/sync.py                       # headless browser: failed saves, two devices, offline, weak signal, security headers
+python3 tests/logic.py                      # headless browser: coaching rules against made-up training histories
 ```
 
-- The smoke test uses `tests/mock-supabase.js`, a fake Supabase. If your feature needs a new Supabase call, add it there.
+- The browser tests use `tests/mock-supabase.js`, a fake Supabase, and `tests/webapp.py`, which serves the app with the headers from `vercel.json`. If your feature needs a new Supabase call, add it there.
 - New feature → add checks to `tests/smoke.py`. New table, policy or function → add checks to `tests/check_db.py`.
 - CI also runs a secret scan. **Merge gate** passes only when every job passes, and it's the one check `main` requires.
 

@@ -70,6 +70,24 @@ def main():
         check(val("select count(*) from public.docs", ADMIN) == "0", "Admin can't read anyone else's logs")
         check(fails("select public.handle_new_user()", A), "Nobody can call the sign-up trigger function directly")
 
+        # Sync: the app only asks for docs changed since the last one it saw, so the stamp must be the database's own.
+        psql("insert into public.docs (coll, id, data, updated_at) values ('days', '2026-11-15', '{}', '2030-01-01')", A)
+        check(val("select updated_at < now() + interval '1 minute' from public.docs where id = '2026-11-15'", A) == "t",
+              "A phone with a wrong clock can't set a doc's change time")
+        psql("update public.docs set updated_at = '2001-01-01' where id = '2026-11-15'", A)
+        psql("select pg_sleep(0.01); select public.patch_doc('days', '2026-11-14', '{\"steps\": 9000}')", A)
+        check(val("select string_agg(id, ',' order by updated_at) from public.docs", A) == "2026-11-15,2026-11-14"
+              and val("select data ->> 'weight' || ':' || (data ->> 'steps') from public.docs where id = '2026-11-14'", A) == "170:9000",
+              "Every change moves a doc's change time forward, and a merge keeps the other fields")
+        check(val("select public.patch_doc('days', '2026-11-16', '{\"date\": \"2026-11-16\", \"weight\": 171}'); "
+                  "select data ->> 'weight' from public.docs where id = '2026-11-16'", A) == "171",
+              "A merge into a day that doesn't exist yet creates it")
+        check(fails("select public.touch_docs()", A), "Nobody can call the change-time trigger directly")
+        # Every policy that looks up the caller does it once per query. A bare auth.uid() is worked out again for each row.
+        slow = val("select coalesce(string_agg(policyname, ', '), '') from pg_policies where schemaname = 'public' and "
+                   "regexp_replace(coalesce(qual, '') || coalesce(with_check, ''), 'SELECT (auth\\.uid|is_admin|public\\.is_admin)\\(\\)', '', 'g') ~ '(auth\\.uid|is_admin)\\(\\)'")
+        check(slow == "", "Access rules look up the caller once per query" + (f" (not: {slow})" if slow else ""))
+
         # Intake requests.
         psql("insert into public.intake_requests (answers) values ('{\"routine\":\"bench 3x8\"}')", A)
         req = val(f"select id from public.intake_requests where user_id = '{A}'")

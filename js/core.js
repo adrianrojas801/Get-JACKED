@@ -13,10 +13,23 @@ const today=()=>keyOf(new Date());
 const nice=k=>parseKey(k).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
 const short=k=>parseKey(k).toLocaleDateString(undefined,{month:'numeric',day:'numeric'});
 const clone=x=>JSON.parse(JSON.stringify(x));
+// Same data, whatever order the keys are in (the database sorts them) and with a missing key equal to null.
+function same(a,b){
+  if(a===b||(a==null&&b==null))return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  if(Array.isArray(a))return a.length===b.length&&a.every((x,i)=>same(x,b[i]));
+  for(const k in a)if(!same(a[k],b[k]))return false;
+  for(const k in b)if(!(k in a)&&b[k]!=null)return false;
+  return true;
+}
+// The top-level fields that changed, for a merge. A field that's gone is sent as null.
+function patchOf(next,prev){const out={};for(const k of new Set([...Object.keys(next),...Object.keys(prev)]))if(!same(next[k],prev[k]))out[k]=next[k]===undefined?null:next[k];return out}
 const num=v=>(v===''||v==null||isNaN(+v))?null:+v;
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 const r1=v=>Math.round(v*10)/10;
 const fmt=v=>Math.round(v).toLocaleString();
+const quarters=v=>Math.round((+v||0)*4)/4;   // food amounts: whole, half or quarter portions
+const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
 const e1rm=(w,r)=>w*(1+r/30);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -27,7 +40,7 @@ const coachOpen=(title,attrs='')=>`<div class="card coach" ${attrs}><div class="
 function titled(id,title,text){const on=!!(S.info&&S.info[id]);return `<div class="row between"><h2 style="margin:0">${title}</h2><button class="ibtn ${on?'on':''}" data-act="info" data-id="${id}" aria-expanded="${on}" aria-label="About ${title}">i</button></div>${on?`<div class="muted infotext">${text}</div>`:''}`}
 
 // ---------- state ----------
-const S={db:null,days:{},workouts:{},settings:{},tab:'today',dk:today(),wd:today(),wp:null,note:null,lift:null,swap:null,addEx:false,copied:false,needRender:false,known:{},ready:{},boot:true,loaded:false};
+const S={db:null,days:{},workouts:{},settings:{},tab:'today',dk:today(),wd:today(),wp:null,note:null,lift:null,swap:null,addEx:false,copied:false,needRender:false,ready:{},boot:true,loaded:false};
 const cfg=()=>S.settings||{};
 const T=()=>({cal:num(cfg().cal)||2600,pro:num(cfg().pro)||160,goal:num(cfg().goal)||173});
 const presets=()=>Array.isArray(cfg().presets)?cfg().presets:(isLegacy()?DEFAULT_PRESETS:STARTER_PRESETS);
@@ -44,34 +57,44 @@ function save(path,data,delay=0,patch=null){
   setStatus('Saving…');keepOutbox();keepCopy();
 }
 function mapFor(path){const c=path.split('/')[0];return c==='days'?S.days:c==='workouts'?S.workouts:null}
-async function writeDoc(path,data,patch){
-  const ref=S.db.doc(path);
-  if(patch&&S.known[path]){try{await ref.update(patch);return}catch(e){if(!(e&&e.code==='invalid_argument'))throw e}}
-  await ref.set(data);S.known[path]=true;
-}
-async function refresh(path){try{const snap=await S.db.doc(path).get();if(pending[path]||!snap.exists)return;const v=snap.data();
-  if(path==='settings/main'){if(JSON.stringify(v)!==JSON.stringify(S.settings)){S.settings=clone(v);softRender()}return}
-  const m=mapFor(path),id=path.split('/')[1];if(m&&JSON.stringify(m[id])!==JSON.stringify(v)){m[id]=clone(v);softRender()}}catch(e){}}
+// A patch merges into what the server has (patch_doc creates the doc if it's missing), so it's always safe to send,
+// even for a day this phone hasn't synced yet. Only a full write replaces the doc.
+async function writeDoc(path,data,patch){const ref=S.db.doc(path);if(patch)await ref.update(patch);else await ref.set(data)}
+async function refresh(path){try{const snap=await S.db.doc(path).get();if(pending[path]||!snap.exists||snap.stale)return;const v=snap.data();
+  if(path==='settings/main'){if(!same(v,S.settings)){S.settings=clone(v);softRender()}return}
+  const m=mapFor(path),id=path.split('/')[1];if(m&&!same(m[id],v)){m[id]=clone(v);softRender()}}catch(e){}}
 async function flush(path){
   const p=pending[path];if(!p||!p.dirty)return;
   if(p.inflight){p.again=true;return}
   clearTimeout(p.timer);
-  p.inflight=true;p.dirty=false;p.held=false;const data=p.data,patch=p.full?null:p.patch;p.patch=null;p.full=false;let err=null;
+  const data=p.data,patch=p.full?null:p.patch;let err=null;
+  // `sending` stays in the outbox until the server says yes, so closing the app mid-request loses nothing.
+  p.inflight=true;p.dirty=false;p.held=false;p.sending={patch,full:!patch};p.patch=null;p.full=false;
   try{await writeDoc(path,data,patch)}
   catch(e){err=e;
     if(e&&e.code==='unavailable'){await sleep(700+Math.random()*900);try{await writeDoc(path,data,patch);err=null}catch(e2){err=e2}}}
-  p.inflight=false;
-  if(err&&err.code==='offline')return hold(path,p,patch);
-  if(err)fail(err);
-  if(p.dirty||p.again){p.again=false;flush(path)}
-  else{delete pending[path];keepOutbox();if(!err){refresh(path);if(!Object.keys(pending).length){setStatus('Saved ✓');queueBoard()}}}
+  p.inflight=false;p.sending=null;
+  if(err)return hold(path,p,patch,err);
+  p.tries=0;if(S.saveNote){S.saveNote=false;S.note=null;softRender()}
+  if(p.dirty||p.again){p.again=false;p.since=Date.now();flush(path)}
+  else{delete pending[path];keepOutbox();refresh(path);if(!Object.keys(pending).length){setStatus('Saved ✓');queueBoard()}}
 }
-// No connection: keep the write (it's also stored on the phone) and try again later or when the phone is back online.
-function hold(path,p,patch){
+// The write didn't get through (no signal, a server error, or an expired sign-in). It is never dropped: it stays on the
+// phone and is tried again on a timer, when the phone is back online, and the next time the app opens.
+const RETRY_SEC=[5,15,30,60,120,300];
+function hold(path,p,patch,err){
   if(patch&&!p.full)p.patch=Object.assign({},patch,p.patch||{});else{p.full=true;p.patch=null}
-  p.dirty=true;p.again=false;p.held=true;setStatus(OFFLINE_SAVED);
-  clearTimeout(p.timer);p.timer=setTimeout(()=>flush(path),20000);
+  p.dirty=true;p.again=false;p.held=true;p.tries=(p.tries||0)+1;keepOutbox();
+  const off=err&&err.code==='offline';
+  clearTimeout(p.timer);p.timer=setTimeout(()=>flush(path),off?20000:RETRY_SEC[Math.min(p.tries,RETRY_SEC.length)-1]*1000);
+  if(off){setStatus(OFFLINE_SAVED);return}
+  setStatus('Not saved yet…');
+  // One failure is usually a blip. From the second one on, say what's going on.
+  if(p.tries>1||err.code==='invalid_argument'){S.saveNote=true;S.note=err.code==='invalid_argument'
+    ?'Your changes aren’t reaching the server. They’re kept on this phone. If this doesn’t clear up, close the app and sign in again.'
+    :'The server isn’t answering right now. Your changes are kept on this phone and will send on their own.';softRender()}
 }
+const unsent=()=>Object.keys(pending).length;
 
 // ---------- offline copy ----------
 // The last synced data and any writes still waiting are kept in localStorage, per person,
@@ -79,10 +102,20 @@ function hold(path,p,patch){
 const OFFLINE_SAVED='Offline · saved on this phone';
 // Glide back to the top. Used everywhere except the footer tabs and the account button, which jump.
 const glideTop=()=>window.scrollTo({top:0,behavior:'smooth'});
-const LS={get(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const lsKey=n=>'gj_'+n+'_'+(ME.user?ME.user.id:'');
-function keepCopy(){if(!ME.user||!S.loaded)return;clearTimeout(keepCopy.t);keepCopy.t=setTimeout(()=>LS.set(lsKey('copy'),{days:S.days,workouts:S.workouts,settings:S.settings,profile:ME.profile}),800)}
-function keepOutbox(){if(!ME.user)return;const out={};for(const [k,p] of Object.entries(pending))out[k]={data:p.data,patch:p.patch,full:!!p.full};if(Object.keys(out).length)LS.set(lsKey('out'),out);else LS.del(lsKey('out'))}
+// Phones allow about 5 MB here. When the copy no longer fits, it keeps the last COPY_DAYS days (the server has the rest).
+const COPY_DAYS=400;
+const recentOnly=m=>{const from=addDays(today(),-COPY_DAYS),out={};for(const k in m)if(k.slice(0,10)>=from)out[k]=m[k];return out};
+function writeCopy(){const c={days:S.days,workouts:S.workouts,settings:S.settings,profile:ME.profile},k=lsKey('copy');
+  if(!LS.set(k,c)&&!LS.set(k,Object.assign(c,{days:recentOnly(S.days),workouts:recentOnly(S.workouts)})))LS.del(k)}
+function keepCopy(){if(!ME.user||!S.loaded)return;clearTimeout(keepCopy.t);keepCopy.t=setTimeout(writeCopy,800)}
+// Unsent writes matter more than the copy, which can be fetched again: if they don't fit, the copy makes room.
+function keepOutbox(){
+  if(!ME.user)return;const out={},k=lsKey('out');
+  for(const [path,p] of Object.entries(pending)){const s=p.sending,full=!!p.full||!!(s&&s.full);out[path]={data:p.data,patch:full?null:Object.assign({},s&&s.patch,p.patch),full}}
+  if(!Object.keys(out).length)LS.del(k);else if(!LS.set(k,out)){LS.del(lsKey('copy'));LS.set(k,out)}
+}
 // Opens from the copy on the phone, if there is one, and lines up any writes that never got sent.
 function openCopy(){
   const c=LS.get(lsKey('copy'));if(!c||!c.settings)return false;
@@ -94,14 +127,6 @@ function openCopy(){
 }
 function forgetCopy(){LS.del(lsKey('copy'));LS.del(lsKey('out'));LS.del('gj_last')}
 function flushAll(){for(const k of Object.keys(pending))flush(k)}
-function fail(e){
-  const c=e&&e.code;
-  if(c==='quota_exceeded')S.note='Storage is full, so new entries can’t be saved.';
-  else if(c==='invalid_argument')S.note='Couldn’t save. Make sure you’re signed in as the tracker’s owner.';
-  else if(c==='revoked'||c==='not_granted'||c==='capability_disabled')S.note='Saving stopped working in this view. Reopen the tracker.';
-  else S.note='Couldn’t save just now. Check your connection.';
-  setStatus('Not saved');render();
-}
 document.addEventListener('visibilitychange',()=>flushAll());
 // Say so when the phone is offline, and send anything waiting as soon as it's back.
 window.addEventListener('offline',()=>setStatus('Offline'));
@@ -111,11 +136,13 @@ window.addEventListener('pagehide',()=>flushAll());
 setInterval(()=>{const ps=Object.values(pending);if(ps.some(p=>p.held))return;if(ps.some(p=>p.since&&Date.now()-p.since>5000))setStatus('Not saved yet…')},2000);
 
 // ---------- data access ----------
-function dayDoc(k){return S.days[k]?clone(S.days[k]):{date:k,food:[]}}
-function putDay(k,d,delay=0){d.date=k;if(!Array.isArray(d.food))d.food=[];const prev=S.days[k]||{};const patch={};
-  for(const key of new Set([...Object.keys(d),...Object.keys(prev)]))if(JSON.stringify(d[key])!==JSON.stringify(prev[key]))patch[key]=d[key]===undefined?null:d[key];
+function dayDoc(k){const d=S.days[k]?clone(S.days[k]):{date:k};if(!Array.isArray(d.food))d.food=[];return d}
+// Days and settings send only the fields that changed, so two devices don't overwrite each other's.
+function putDay(k,d,delay=0){d.date=k;if(!Array.isArray(d.food))d.food=[];const prev=S.days[k]||{},patch=patchOf(d,prev);
+  // An empty food list isn't sent for a day that's new to this phone: another device may have logged food there already.
+  if(!prev.food&&!d.food.length)delete patch.food;
   S.days[k]=d;if(Object.keys(patch).length)save('days/'+k,d,delay,patch)}
-function putSettings(s,delay=0){S.settings=s;save('settings/main',s,delay)}
+function putSettings(s,delay=0){const patch=patchOf(s,S.settings||{});S.settings=s;if(Object.keys(patch).length)save('settings/main',s,delay,patch)}
 const wid=(date,prog)=>date+'_'+prog;
 // A logged exercise plus the "jump" set for it in the program (if it's still the same exercise there).
 function withJump(e,prog){const d=dayOf(prog),te=e.ti!=null&&d&&d.ex[e.ti];return te&&te.n===e.n&&num(te.inc)>0?Object.assign({},e,{inc:num(te.inc)}):e}
@@ -131,12 +158,14 @@ function getWorkout(date,prog){
   if(off.length)w.ssOff=[...new Set(off)];
   return w;
 }
-function putWorkout(w,delay=0){w.updated=Date.now();if(typeof markTired==='function')markTired(w);const id=wid(w.date,w.prog);S.workouts[id]=w;save('workouts/'+id,w,delay)}
+function putWorkout(w,delay=0){w.updated=Date.now();if(typeof markTired==='function')markTired(w);const id=wid(w.date,w.prog);S.workouts[id]=w;WX={vals:[]};save('workouts/'+id,w,delay)}
 function curWorkout(){return getWorkout(S.wd,S.wp)}
 // Exercise names match ignoring capitals, spaces, hyphens and other punctuation, plurals, "machine" and "DB" vs "dumbbell",
 // so "smith bent over row" shares history with "Smith bent-over row" and "pullups" with "Pull-up".
 const LIFT_WORD={db:'dumbbell',dbs:'dumbbell',machine:'',the:''};
-const liftKey=n=>String(n||'').toLowerCase().replace(/&/g,' and ').split(/[^a-z0-9]+/).filter(Boolean)
+const LIFT_KEYS=new Map();
+const liftKey=n=>{let k=LIFT_KEYS.get(n);if(k===undefined)LIFT_KEYS.set(n,k=makeLiftKey(n));return k};
+const makeLiftKey=n=>String(n||'').toLowerCase().replace(/&/g,' and ').split(/[^a-z0-9]+/).filter(Boolean)
   .map(w=>w in LIFT_WORD?LIFT_WORD[w]:w.length>2&&/[^s]s$/.test(w)?w.slice(0,-1):w).join('');
 const sameLift=(a,b)=>liftKey(a)===liftKey(b);
 // A typed name snaps to the spelling already in use (the program first, then the most recent logged workout).
@@ -165,6 +194,27 @@ function tradeDay(n,out,w,always){
   for(let d=addDays(w.date,1);d<=end;d=addDays(d,1)){const k=wpFor(d),i=ok(k);if(i>=0&&!S.workouts[wid(d,k)])return {date:d,prog:k,i,e:dayOf(k).ex[i]}}
   return null;
 }
+// ---------- workout index ----------
+// Every question about a lift (last time, bests, stalls, records) looks through all the workouts. The index does that walk
+// once: the sessions of each lift, oldest first, the days trained, and the lift names. It's rebuilt when any workout
+// changes (putWorkout() clears it, and a synced change puts a new object in S.workouts), so a year of history stays quick.
+let WX={vals:[]};
+function workoutIndex(){
+  const vals=Object.values(S.workouts);
+  if(vals.length===WX.vals.length&&WX.src===S.workouts&&vals.every((w,i)=>w===WX.vals[i]))return WX;
+  const lifts=new Map(),names=new Map(),days=new Set();
+  const list=Object.entries(S.workouts).filter(([,w])=>w&&w.date).sort((a,b)=>a[1].date.localeCompare(b[1].date)||(a[1].updated||0)-(b[1].updated||0));
+  for(const [id,w] of list){
+    if(trained(w))days.add(w.date);
+    for(const e of w.ex||[]){const k=liftKey(e.n);let l=lifts.get(k);if(!l)lifts.set(k,l=[]);
+      const last=l[l.length-1];if(last&&last.w===w)last.ex.push(e);else l.push({id,w,ex:[e]});
+      if(setsDone(e).length)names.set(k,e.n)}   // the most recent spelling wins
+  }
+  return WX={vals,src:S.workouts,list,lifts,days,names:[...names.values()].sort()};
+}
+// The sessions that have this lift, oldest first: [{id, w, ex: [the entries for it]}].
+const sessionsOf=name=>workoutIndex().lifts.get(liftKey(name))||[];
+
 // A session marked as an off day (lighter weights or fewer sets) on purpose. It is skipped when picking "last time"
 // and when looking for a stall, so a bad day doesn't pull the next targets down.
 const isOff=w=>!!w&&(w.off==='light'||w.off==='sets');
@@ -172,10 +222,9 @@ const isOff=w=>!!w&&(w.off==='light'||w.off==='sets');
 // (w.tired, set by markTired in workout.js). Skipped the same way as off days, for that lift only.
 const tiredIn=(w,name)=>!!(w&&w.tired&&w.tired[liftKey(name)]);
 function lastFor(name,date,excludeId){
-  const list=Object.entries(S.workouts).filter(([id,w])=>id!==excludeId&&w&&w.date<=date)
-    .sort((a,b)=>b[1].date.localeCompare(a[1].date)||(b[1].updated||0)-(a[1].updated||0));
+  const list=sessionsOf(name).filter(s=>s.id!==excludeId&&s.w.date<=date).reverse();
   // Normal sessions first; off days (and sessions where this lift was tired from earlier work) only when there's nothing else.
-  for(const normal of [true,false])for(const [,w] of list){if(normal&&(isOff(w)||tiredIn(w,name)))continue;
-    const e=(w.ex||[]).find(x=>sameLift(x.n,name));if(e){const sets=(e.sets||[]).filter(s=>s.d&&num(s.r));if(sets.length)return {date:w.date,sets};}}
+  for(const normal of [true,false])for(const {w,ex} of list){if(normal&&(isOff(w)||tiredIn(w,name)))continue;
+    const sets=setsDone(ex[0]);if(sets.length)return {date:w.date,sets}}
   return null;
 }

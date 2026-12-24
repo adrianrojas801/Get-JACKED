@@ -7,6 +7,7 @@ function foodTotals(d){let c=0,p=0;for(const f of d.food||[]){c+=(f.c||0)*(f.q||
 function bar(v,t){const pct=Math.min(100,Math.round(v/t*100));return `<div class="bar ${v>=t?'done':''}"><div style="width:${pct}%"></div></div>`}
 
 // ---------- food log ----------
+const foodKey=f=>f.n+'|'+(+f.c||0)+'|'+(+f.p||0);
 const sameFood=(f,p)=>f.n===p.n&&f.c===(+p.c||0)&&f.p===(+p.p||0);
 // Adds q of a food to a day (bumps the count if it's already there). Every way of logging food goes through here.
 // A new entry also notes the hour (h) when it's logged on the day itself, so topFoods() can learn what you eat when.
@@ -33,7 +34,7 @@ function foodLog(d){
   const food=d.food||[];if(!food.length)return '<div id="flog"></div>';
   const open=S.logOpen===S.dk||food.length<=LOG_SHOW+1,from=open?0:food.length-LOG_SHOW;
   const row=(f,i)=>S.fedit&&S.fedit.k===S.dk&&S.fedit.i===i?foodEditor(f,i)
-    :`<li data-fn="${esc(f.n)}"><button class="fline grow" data-act="fedit" data-i="${i}" aria-label="Edit ${esc(f.n)}">${esc(f.n)}${(f.q||1)!==1?` <b>×${f.q}</b>`:''}<div class="muted">${fmt(f.c*(f.q||1))} cal · ${r1(f.p*(f.q||1))} g</div></button><button class="small" data-act="fq" data-i="${i}" data-v="-1">−</button><button class="small" data-act="fq" data-i="${i}" data-v="1">+</button></li>`;
+    :`<li data-fn="${esc(f.n)}"><button class="fline grow" data-act="fedit" data-i="${i}">${esc(f.n)}${(f.q||1)!==1?` <b>×${f.q}</b>`:''}<div class="muted">${fmt(f.c*(f.q||1))} cal · ${r1(f.p*(f.q||1))} g</div></button><button class="small" data-act="fq" data-i="${i}" data-v="-1" aria-label="One less ${esc(f.n)}">−</button><button class="small" data-act="fq" data-i="${i}" data-v="1" aria-label="One more ${esc(f.n)}">+</button></li>`;
   return `<div id="flog"><div class="row between"><h3>Logged · ${food.length}</h3>${food.length>LOG_SHOW+1?`<button class="link" data-act="logall" aria-expanded="${open}">${open?'Show less':`Show all ${food.length}`}</button>`:''}</div>`
     +`<ul class="list">${food.map((f,i)=>i>=from?row(f,i):'').join('')}</ul></div>`;
 }
@@ -47,7 +48,7 @@ function foodEditor(f,i){
 // Save the food editor: q is rounded to quarters; 0 or less removes the food.
 function saveFoodEdit(k,i){
   const before=dayDoc(k),d=dayDoc(k),f=d.food[i];S.fedit=null;if(!f)return;
-  const n=String($('#fe_n').value||'').trim().slice(0,60)||f.n,c=Math.max(0,Math.round(+$('#fe_c').value||0)),p=Math.max(0,r1(+$('#fe_p').value||0)),q=Math.round((+$('#fe_q').value||0)*4)/4;
+  const n=String($('#fe_n').value||'').trim().slice(0,60)||f.n,c=Math.max(0,Math.round(+$('#fe_c').value||0)),p=Math.max(0,r1(+$('#fe_p').value||0)),q=quarters($('#fe_q').value);
   if(q<=0){d.food.splice(i,1);putDay(k,d);undoDay(k,before,f.n);return}
   Object.assign(f,{n,c,p,q});
   const j=d.food.findIndex((g,x)=>x!==i&&sameFood(g,f));if(j>=0){d.food[j].q=(d.food[j].q||1)+q;d.food.splice(i,1)}
@@ -58,7 +59,7 @@ function saveFoodEdit(k,i){
 // log most, and around this time of day, lead) and foods you log often fill any spots left. Until then the starter
 // foods only fill gaps after what you log. Only earlier days count, so the buttons don't move while you're logging.
 function topFoods(k,n=6){
-  const hr=new Date().getHours(),score=new Map(),key=f=>f.n+'|'+(+f.c||0)+'|'+(+f.p||0);
+  const hr=new Date().getHours(),score=new Map(),key=foodKey;
   for(let i=1;i<=30;i++)for(const f of (S.days[addDays(k,-i)]||{}).food||[]){
     const gap=f.h==null?99:Math.abs(f.h-hr),near=Math.min(gap,24-gap)<=3;
     const e=score.get(key(f))||{f:{n:f.n,c:f.c,p:f.p},s:0};e.s+=(near?3:1)*(i<=7?2:1);score.set(key(f),e)}
@@ -68,8 +69,28 @@ function topFoods(k,n=6){
   const first=Array.isArray(cfg().presets)?quick.map(e=>e.f):logged,rest=first===logged?quick.map(e=>e.f):logged;
   return first.concat(rest.filter(f=>!first.some(o=>sameFood(o,f)))).slice(0,n);
 }
+// Foods from your whole log that match the search (S.fq) and don't already have a button in the sheet, newest first.
+// Only earlier days count, so the buttons don't move while you're logging.
+function foodHits(n=12){
+  const q=(S.fq||'').trim().toLowerCase();if(!q)return [];
+  const seen=new Set([...presets(),...recentFoods(S.dk)].map(foodKey)),out=[];
+  for(const k of Object.keys(S.days).filter(k=>k<S.dk).sort().reverse())for(const f of S.days[k].food||[]){
+    if(!String(f.n).toLowerCase().includes(q)||seen.has(foodKey(f)))continue;
+    seen.add(foodKey(f));out.push({n:f.n,c:+f.c||0,p:+f.p||0});if(out.length>=n)return out}
+  return out;
+}
+// Runs as you type in Search foods: hides the buttons that don't match and adds matches from your whole log.
+function filterFoods(){
+  const q=(S.fq||'').trim().toLowerCase(),hist=$('#fhist');if(!hist)return;let any=false;
+  app.querySelectorAll('.sheet .fgroup:not(#fhist)').forEach(g=>{let on=false;g.querySelectorAll('.chips button').forEach(b=>{b.hidden=!!q&&!b.textContent.toLowerCase().includes(q);on=on||!b.hidden});g.hidden=!on;any=any||on});
+  const hits=foodHits(),d=dayDoc(S.dk);
+  hist.innerHTML=hits.length?`<h3>Logged before</h3><div class="chips">${hits.map((p,i)=>chip('hist',i,p,d)).join('')}</div>`:'';hist.hidden=!hits.length;
+  // Nothing matches: the name goes into the box below, ready for its calories.
+  const none=!!q&&!any&&!hits.length,msg=$('#fnone'),cn=$('#cn');msg.hidden=!none;
+  if(cn&&(!cn.value||cn.dataset.auto)){cn.value=none?S.fq.trim():'';cn.dataset.auto=none?'1':''}
+}
 // Where each kind of food button gets its list. The click handler and refreshFood both read from here.
-const FOOD_SRC={preset:()=>presets(),recent:()=>recentFoods(S.dk),quick:()=>topFoods(S.dk)};
+const FOOD_SRC={preset:()=>presets(),recent:()=>recentFoods(S.dk),quick:()=>topFoods(S.dk),hist:()=>foodHits()};
 const chip=(act,i,p,d)=>{const q=pq(d,p);return `<button class="${q?'has':''}" data-act="${act}" data-i="${i}">${esc(p.n)}<br><span class="muted">${p.c} cal · ${p.p}g</span><span class="qn">×${q}</span></button>`};
 // After a food tap: update the totals, rings, log and button counts in place, without redrawing the screen.
 function refreshFood(d,changed){
@@ -109,7 +130,7 @@ function firstStepsCard(){
 }
 function viewToday(){
   const k=S.dk,d=dayDoc(k),t=T();
-  const isToday=k===today();const prog=schedOn(k);
+  const isToday=k===today();const prog=wpFor(k);
   let h=`<div class="row between"><button data-act="day" data-v="-1">◀</button><b>${isToday?'Today · ':''}${nice(k)}</b><div class="row"><button data-act="day" data-v="1" ${isToday?'disabled style="visibility:hidden" aria-hidden="true"':''}>▶</button></div></div>`;
   if(!isToday)h+=`<div style="text-align:center"><button class="link" data-act="gotoday">Jump to today</button></div>`;
   h+=newPlanCard();
@@ -117,7 +138,7 @@ function viewToday(){
   if(isToday&&checkinDue())h+=checkinCard(true);
   h+=hero(d,t);
   {const sk=streaks(),plan=plannedPerWeek(),wk=weekStats(weekStart(k));
-   h+=`<div class="card"><div class="row between"><h2 style="margin:0">${esc(titleOf(prog))}</h2>${prog==='rest'?'<span class="muted">Walk / 8–10k steps</span>':`<button class="small primary" data-act="startw">${trainedDates().has(k)?'Open workout ✓':'Open workout'}</button>`}</div>
+   h+=`<div class="card"><div class="row between"><h2 style="margin:0">${esc(titleOn(k,prog))}</h2>${prog==='rest'?'<span class="muted">Walk / 8–10k steps</span>':`<button class="small primary" data-act="startw">${trainedDates().has(k)?'Open workout ✓':'Open workout'}</button>`}</div>
     ${weekStrip(k)}<div class="muted">${wk.workouts}/${plan||'–'} workouts this week${sk.weeks>1?` · ${sk.weeks} weeks in a row on plan`:''}${sk.pro>1?` · protein hit ${sk.pro} days in a row`:''}</div>${isToday?buddyLine():''}</div>`}
   const yd=S.days[addDays(k,-1)],yt=yd&&(yd.food||[]).length?foodTotals(yd):null;
   h+=`<div class="card"><div class="row between"><h2 style="margin:0">Food</h2><div class="row">${camButton()}<button class="small primary" data-act="foods">Add foods</button></div></div>
@@ -132,31 +153,31 @@ function foodSheet(){
   const k=S.dk,d=dayDoc(k),ps=presets(),groups={};
   foodGroups().forEach(g=>{groups[g]=[]});ps.forEach((p,i)=>{(groups[p.g||'Other']=groups[p.g||'Other']||[]).push([p,i])});
   const allGroups=Object.keys(groups),rc=recentFoods(k);
-  let h=`<div class="sheet" role="dialog" aria-label="Add foods"><div class="sheethead"><h2>${S.qedit?'Edit foods':'Add foods'}</h2><div class="row"><button class="small" data-act="qedit">${S.qedit?'Back to list':'Edit'}</button><button class="small primary" data-act="sheetx">Done</button></div></div>`;
+  let h=`<div class="sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="Add foods"><div class="sheethead"><h2>${S.qedit?'Edit foods':'Add foods'}</h2><div class="row"><button class="small" data-act="qedit">${S.qedit?'Back to list':'Edit'}</button><button class="small primary" data-act="sheetx">Done</button></div></div>`;
   if(S.qedit){
     h+=`<div class="muted">Change the numbers so they match what you actually eat. Changes save automatically.</div>`;
     for(const g of allGroups){const arr=groups[g];if(!arr.length)continue;h+=`<h3>${esc(g)}</h3><ul class="list qlist">`+arr.map(([p,i],j)=>`<li style="flex-wrap:wrap"><input data-pre="${i}" data-pf="n" value="${esc(p.n)}" style="flex:1 1 100%" aria-label="Name"><input data-pre="${i}" data-pf="c" type="number" inputmode="numeric" value="${p.c}" style="width:76px" aria-label="Calories"><span class="muted">cal</span><input data-pre="${i}" data-pf="p" type="number" inputmode="decimal" value="${p.p}" style="width:64px" aria-label="Protein"><span class="muted">g</span><select data-pre="${i}" data-pf="g" class="grow" aria-label="Group">${allGroups.map(x=>`<option ${x===(p.g||'Other')?'selected':''}>${esc(x)}</option>`).join('')}</select><button class="small" data-act="qmove" data-i="${i}" data-v="-1" ${j===0?'disabled':''} aria-label="Move up">↑</button><button class="small" data-act="qmove" data-i="${i}" data-v="1" ${j===arr.length-1?'disabled':''} aria-label="Move down">↓</button><button class="small qx" data-act="qdel" data-i="${i}" aria-label="Delete">✕</button></li>`).join('')+`</ul>`}
     if(rc.length)h+=`<h3>Recent</h3><ul class="list qlist">`+rc.map((p,i)=>`<li><div class="grow">${esc(p.n)}<div class="muted">${p.c} cal · ${p.p}g</div></div><button class="small" data-act="rckeep" data-i="${i}">Keep as quick add</button></li>`).join('')+`</ul>`;
     return h+`<div class="row wrap" style="margin-top:12px"><button class="small" data-act="preadd">+ Add food</button>${Array.isArray(cfg().presets)?`<button class="small" data-act="prereset">Reset to defaults</button>`:''}</div></div>`;
   }
-  h+=`<div class="fsumrow">${foodSum(d,T())}</div><input id="fsearch" type="search" placeholder="Search foods" autocomplete="off" style="margin:10px 0 2px">`+snapUI();
+  h+=`<div class="fsumrow">${foodSum(d,T())}</div><input id="fsearch" type="search" placeholder="Search foods" aria-label="Search foods" value="${esc(S.fq||'')}" autocomplete="off" style="margin:10px 0 2px"><p class="muted" id="fnone" style="margin:8px 0 0" hidden>Nothing by that name yet. Add its calories under Something else.</p>`+snapUI();
   for(const g of allGroups){const arr=groups[g];if(!arr.length)continue;h+=`<div class="fgroup"><h3>${esc(g)}</h3><div class="chips">${arr.map(([p,i])=>chip('preset',i,p,d)).join('')}</div></div>`}
   if(rc.length)h+=`<div class="fgroup"><h3>Recent</h3><div class="chips">${rc.map((p,i)=>chip('recent',i,p,d)).join('')}</div></div>`;
-  h+=`<h3>Something else</h3><div class="row"><input id="cn" placeholder="Food" class="grow"><input id="cc" type="number" inputmode="numeric" placeholder="cal" style="width:70px"><input id="cp" type="number" inputmode="decimal" placeholder="prot (g)" style="width:86px"><button data-act="custom">Add</button></div>
+  h+=`<div class="fgroup" id="fhist" hidden></div><h3>Something else</h3><div class="row"><input id="cn" placeholder="Food" class="grow"><input id="cc" type="number" inputmode="numeric" placeholder="cal" style="width:70px"><input id="cp" type="number" inputmode="decimal" placeholder="prot (g)" style="width:86px"><button data-act="custom">Add</button></div>
     <div class="muted" style="margin-top:8px">The numbers are estimates. Tap Edit to change them.</div></div>`;
   return h;
 }
 
+const snapTotal=items=>{const t=foodTotals({food:items.filter(x=>+x.q>0)});return `Total ≈ ${fmt(t.c)} cal · ${fmt(t.p)} g protein`};
 // The estimate and its review rows, shared by the Add foods sheet and the camera sheet.
 function snapResult(sn,save){
   let h='';
   if(sn.err)h+=`<div class="warn" style="margin-top:6px">${esc(sn.err)}</div>`;
   if(sn.items){
     if(!sn.items.length)h+=`<div class="muted" style="margin-top:6px">${esc(sn.note||'Nothing to add.')}</div>`;
-    else{const tc=sn.items.reduce((a,x)=>a+x.c*x.q,0),tp=sn.items.reduce((a,x)=>a+x.p*x.q,0);
-      h+=`<div class="banner" style="margin-top:8px"><div class="snaprow muted" style="margin-top:0"><span>Food</span><span>cal</span><span>prot g</span><span>qty</span><span></span></div>`+
-      sn.items.map((x,i)=>`<div class="snaprow"><input data-sn="${i}" data-sf="n" value="${esc(x.n)}"><input data-sn="${i}" data-sf="c" type="number" inputmode="numeric" value="${x.c}"><input data-sn="${i}" data-sf="p" type="number" inputmode="decimal" value="${x.p}"><input data-sn="${i}" data-sf="q" type="number" inputmode="numeric" value="${x.q}"><button class="small" data-act="snapdel" data-i="${i}">✕</button></div>`).join('')+
-      `<div class="muted" style="margin-top:6px">Total ≈ ${fmt(tc)} cal · ${fmt(tp)} g protein${sn.note?' · '+esc(sn.note):''}</div>
+    else{h+=`<div class="banner" style="margin-top:8px"><div class="snaprow muted" style="margin-top:0"><span>Food</span><span>cal</span><span>prot g</span><span>qty</span><span></span></div>`+
+      sn.items.map((x,i)=>`<div class="snaprow"><input data-sn="${i}" data-sf="n" value="${esc(x.n)}"><input data-sn="${i}" data-sf="c" type="number" inputmode="numeric" value="${x.c}"><input data-sn="${i}" data-sf="p" type="number" inputmode="decimal" value="${x.p}"><input data-sn="${i}" data-sf="q" type="number" inputmode="decimal" step="0.25" min="0" value="${x.q}" aria-label="How many"><button class="small" data-act="snapdel" data-i="${i}">✕</button></div>`).join('')+
+      `<div class="muted" style="margin-top:6px"><span id="snaptot">${snapTotal(sn.items)}</span>${sn.note?' · '+esc(sn.note):''}</div>
       ${save?`<label class="check" style="margin-top:8px;font-size:14px"><input type="checkbox" id="snapsave"> Also save these as quick-add buttons</label>`:''}
       <div class="row" style="margin-top:8px"><button class="primary" data-act="snapadd">Add to log</button><button data-act="snapcancel">Discard</button></div></div>`}
   }
@@ -170,7 +191,7 @@ function camButton(){
 }
 function camSheet(){
   const sn=S.snap||{};
-  let h=`<div class="sheet" role="dialog" aria-label="Food photo"><div class="sheethead"><h2>Food photo</h2><div class="row"><button class="small" data-act="camx">Cancel</button></div></div>`;
+  let h=`<div class="sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="Food photo"><div class="sheethead"><h2>Food photo</h2><div class="row"><button class="small" data-act="camx">Cancel</button></div></div>`;
   if(S.snaps&&S.snaps[0])h+=`<img class="campic" src="${S.snaps[0].url}" alt="Your food photo">`;
   if(!sn.items)h+=`<input id="camnote" maxlength="60" placeholder="Optional note, e.g. double chicken" value="${esc(S.snapTxt||'')}" ${sn.busy?'disabled':''} style="margin-top:10px;width:100%"><div class="row" style="margin-top:10px"><button class="primary grow" data-act="snap" ${sn.busy?'disabled':''}>${sn.busy?'Estimating… (can take ~30 sec)':'Send'}</button>${sn.busy?'':'<label class="btn" for="camretake">Retake</label><input type="file" id="camretake" accept="image/*" capture="environment" hidden>'}</div>`;
   return h+snapResult(sn,false)+`</div>`;
@@ -219,7 +240,7 @@ async function runSnap(){
   S.snap={busy:true};render();
   try{
     const r=await S.sample.estimate({note:txt,who:eaterLine(),images:files});
-    const items=(r&&Array.isArray(r.items)?r.items:[]).slice(0,15).map(x=>({n:String((x&&x.n)||'Food').slice(0,60),c:Math.max(0,Math.round(+(x&&x.c)||0)),p:Math.max(0,r1(+(x&&x.p)||0)),q:Math.max(1,Math.round(+(x&&x.q)||1))}));
+    const items=(r&&Array.isArray(r.items)?r.items:[]).slice(0,15).map(x=>({n:String((x&&x.n)||'Food').slice(0,60),c:Math.max(0,Math.round(+(x&&x.c)||0)),p:Math.max(0,r1(+(x&&x.p)||0)),q:quarters(x&&x.q)||1}));
     S.snap={items,note:shortNote((r&&r.note)||'')};
   }catch(e){
     const c=e&&e.code;

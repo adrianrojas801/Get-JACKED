@@ -41,7 +41,8 @@ const MUS_RULES=[
  [/hammer/,['biceps','forearms'],[]],
  [/curl/,['biceps'],['forearms']]
 ];
-function musFor(name){const n=String(name||'').toLowerCase();for(const [re,p,s] of MUS_RULES)if(re.test(n))return {p,s};return null}
+const MUS_SEEN=new Map();   // the answer for a name never changes, and this is asked thousands of times
+function musFor(name){let m=MUS_SEEN.get(name);if(m===undefined){const n=String(name||'').toLowerCase(),r=MUS_RULES.find(([re])=>re.test(n));MUS_SEEN.set(name,m=r?{p:r[1],s:r[2]}:null)}return m}
 // Front and back figure. lv: {muscle: 0..3} sets how strongly each muscle is lit.
 // Each half is drawn once (x 0–50) and mirrored. opts.tap makes muscles tappable (data-mus); opts.sel outlines one.
 function bodySVG(lv,cls,opts={}){
@@ -98,7 +99,7 @@ function viewWorkout(){
   const opts=[...P.order.filter(k=>P.days[k]).map(k=>[k,lbl(k)]),['rest','Rest day']];
   if(S.wp!=='rest'&&!P.days[S.wp]){const lw=S.workouts[wid(S.wd,S.wp)];if(lw)opts.unshift([S.wp,lw.title||'Logged workout']);else S.wp='rest'}
   let h=`<div class="card"><div class="grid2 wsel"><label class="f">Date<input type="date" id="wdate" value="${S.wd}" max="${today()}"></label>
-    <label class="f">Session<select id="wprog">${opts.map(([v,l])=>`<option value="${v}" ${S.wp===v?'selected':''}>${l}</option>`).join('')}</select></label></div></div>`;
+    <label class="f">Session<select id="wprog">${opts.map(([v,l])=>`<option value="${esc(v)}" ${S.wp===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label></div></div>`;
   if(S.wp==='rest')return h+`<div class="card"><h2>Rest day</h2><p>Recovery is when you grow. Get a walk in or hit 8–10k steps, eat your protein, and sleep 7.5+ hours.</p><p class="muted">Want to train anyway? Pick a session above.</p></div>`;
   const w=curWorkout(),id=wid(w.date,w.prog);
   const doneSets=w.ex.reduce((a,e)=>a+e.sets.filter(s=>s.d).length,0),allSets=w.ex.reduce((a,e)=>a+e.sets.length,0);
@@ -182,9 +183,8 @@ function tiredOf(w,id){
     const by=w.ex.slice(0,i).find(x=>(musFor(x.n)||{p:[]}).p.some(k=>main.includes(k))&&(score(x)||0)>=TIRED_EXTRA);
     if(!by)return;
     // Once in a row: the lift's previous session (any kind) mustn't already be marked.
-    const prev=Object.entries(S.workouts).filter(([k,x])=>k!==id&&x&&x.date<=w.date&&(x.ex||[]).some(y=>sameLift(y.n,e.n)&&setsDone(y).length))
-      .sort((a,b)=>b[1].date.localeCompare(a[1].date)||(b[1].updated||0)-(a[1].updated||0))[0];
-    if(prev&&tiredIn(prev[1],e.n))return;
+    const prev=sessionsOf(e.n).filter(x=>x.id!==id&&x.w.date<=w.date&&x.ex.some(y=>setsDone(y).length)).pop();
+    if(prev&&tiredIn(prev.w,e.n))return;
     out[liftKey(e.n)]=by.n;
   });
   return out;
@@ -296,13 +296,13 @@ function nextOpen(w,i){
   const after=w.ex.findIndex((e,k)=>k>i&&setsLeft(e));return after>=0?after:w.ex.findIndex(setsLeft);
 }
 function exCard(w,id,i,open){
-  const e=w.ex[i],{last,stall,tg}=targetOf(w,id,e),done=e.sets.filter(s=>s.d).length,tag=e.ss?`<span class="tag ${ssOn(w,e)?'':'off'}" data-act="sstoggle" data-i="${i}" role="button" aria-label="${ssOn(w,e)?'Turn off':'Turn on'} the superset for today">${esc(e.ss)}${w.ex.filter((x,j)=>x.ss===e.ss&&j<=i).length}</span>`:'';
+  const e=w.ex[i],{last,stall,tg}=targetOf(w,id,e),done=e.sets.filter(s=>s.d).length,tag=e.ss?`<span class="tag ${ssOn(w,e)?'':'off'}" data-act="sstoggle" data-i="${i}" role="button" ${open?'tabindex="0" ':''}aria-label="${ssOn(w,e)?'Turn off':'Turn on'} the superset for today">${esc(e.ss)}${w.ex.filter((x,j)=>x.ss===e.ss&&j<=i).length}</span>`:'';
   if(!open)return `<button class="card exrow ${done===e.sets.length?'exdone':''}" data-act="exopen" data-i="${i}"><span class="grow"><b>${tag}${esc(e.n)}</b><span class="muted">${done===e.sets.length?setsDone(e).map(s=>`${wText({w:num(s.w)||0},e.n)}×${s.r}`).join(' · '):tg?'Today: '+targetText(tg,e.n):`${e.sets.length} × ${esc(e.r)}`}</span></span><span class="excount">${done}/${e.sets.length}${done===e.sets.length?' ✓':''}</span></button>`;
   const now=e.sets.findIndex(s=>!s.d),inp=(j,f,s,cls='')=>{const t=tg&&tg[j];return `<input class="${cls}" type="number" inputmode="${f==='w'?'decimal':'numeric'}" ${f==='w'?'step="2.5"':''} data-w="${i}" data-s="${j}" data-f="${f}" value="${s[f]}" placeholder="${f==='w'?(t?(t.w?(t.add||bwLift(e.n)?'+'+t.w:t.w):'BW'):'lbs'):(t?t.r:'reps')}" aria-label="Set ${j+1} ${f==='w'?'weight':'reps'}">`};
   const stepper=(j,f,s,unit,by)=>`<div class="stp"><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="-${by}" aria-label="${by} less">−</button><label>${inp(j,f,s)}<span>${unit}</span></label><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="${by}" aria-label="${by} more">+</button></div>`;
   let h=`<div class="card exopen ${done===e.sets.length?'exdone':''}"><div class="row between"><div class="grow"><b>${tag}${esc(e.n)}</b><div class="muted">${e.sets.length} × ${esc(e.r)} · rest ${Math.floor(restOf(w,e)/60)}:${pad(restOf(w,e)%60)}</div></div>${exFig(e.n)}<button class="small" data-act="swap" data-i="${i}">Swap</button></div>`;
   // The program note stays on one line; tap it to read the rest.
-  {const nt=exNote(w,e),k=liftKey(e.n),op=S.noteOpen&&S.noteOpen[k];if(nt)h+=`<div class="exnote muted ${op?'open':''}" data-act="notetog" data-k="${esc(k)}" role="button" aria-expanded="${op?'true':'false'}">${esc(nt)}</div>`}
+  {const nt=exNote(w,e),k=liftKey(e.n),op=S.noteOpen&&S.noteOpen[k];if(nt)h+=`<div class="exnote muted ${op?'open':''}" data-act="notetog" data-k="${esc(k)}" role="button" tabindex="0" aria-expanded="${op?'true':'false'}">${esc(nt)}</div>`}
   if(S.swap===i){const {mine,more}=swapChoices(e),pick=S.swapNew?'__new':S.swapPick||mine[0]||more[0];
     h+=`<div class="banner">${swapPicker(e)}<div class="muted swapprev" style="margin-top:8px">${swapPreview(w,i,pick)}</div><div class="row wrap" style="margin-top:8px">${e.ti!=null?`<button class="small" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small primary" data-act="swapone" data-i="${i}">Today only</button><button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`}
   // Last time, then today's target with its reason in a few words ("+1 rep", "+10 lbs"). Off days and stalls get one short line.
@@ -320,6 +320,8 @@ function exCard(w,id,i,open){
 }
 // True when this exercise entry beats every earlier session of the same lift (same kind: weighted or bodyweight).
 function isBest(b,name,date,id){const prev=bestOf(liftHistory(name,date,id).filter(x=>x.bw===b.bw));return !!prev&&b.v>prev.v+0.01}
+// How long a finished workout took, or null (never finished, or left open for hours).
+function minutesOf(w){const m=w.t0&&w.t1&&w.t1>w.t0?Math.round((w.t1-w.t0)/6e4):0;return m>0&&m<300?m:null}
 function summary(w,id){
   const vol=volumeOf(w),prs=[];
   for(const e of w.ex){const b=bestSet(e);if(b&&isBest(b,e.n,w.date,id))prs.push(`${e.n} ${b.top}`)}
@@ -327,13 +329,14 @@ function summary(w,id){
   const prev=Object.entries(S.workouts).filter(([oid,o])=>oid!==id&&o.prog===w.prog&&o.date<w.date&&trained(o)).sort((a,b)=>b[1].date.localeCompare(a[1].date))[0];
   const both=o=>({ex:(o.ex||[]).filter(e=>setsDone(e).length&&(o===w?prev[1]:w).ex.some(x=>sameLift(x.n,e.n)&&setsDone(x).length))});
   const pv=prev?volumeOf(both(prev[1])):0,dv=pv?Math.round((volumeOf(both(w))/pv-1)*100):null;
-  const mins=w.t0&&w.t1&&w.t1>w.t0?Math.round((w.t1-w.t0)/6e4):null;
-  return `<div class="banner"><b>Workout finished ✓</b><div>Total volume: ${fmt(vol)} lbs${dv!=null?` (${dv>=0?'+':''}${dv}% vs ${short(prev[1].date)} on the same lifts)`:''}${mins&&mins<300?` · ${mins} min`:''}</div>${prs.length?`<div class="good">New bests: ${prs.map(esc).join(', ')}</div>`:''}</div>`;
+  const mins=minutesOf(w);
+  return `<div class="banner"><b>Workout finished ✓</b><div>Total volume: ${fmt(vol)} lbs${dv!=null?` (${dv>=0?'+':''}${dv}% vs ${short(prev[1].date)} on the same lifts)`:''}${mins?` · ${mins} min`:''}</div>${prs.length?`<div class="good">New bests: ${prs.map(esc).join(', ')}</div>`:''}</div>`;
 }
 
-function weightSeries(){
-  const end=today(),start=addDays(end,-89),dots=[],avgp=[];
-  for(let i=0;i<90;i++){const k=addDays(start,i),w=num(S.days[k]&&S.days[k].weight);if(w)dots.push([i,w]);
+// Weigh-ins and their 7-day average for the last `days` days.
+function weightSeries(days=90){
+  const end=today(),start=addDays(end,1-days),dots=[],avgp=[];
+  for(let i=0;i<days;i++){const k=addDays(start,i),w=num(S.days[k]&&S.days[k].weight);if(w)dots.push([i,w]);
     const win=[];for(let j=0;j<7;j++){const v=num(S.days[addDays(k,-j)]&&S.days[addDays(k,-j)].weight);if(v)win.push(v)}if(win.length>=3&&w)avgp.push([i,avg(win)])}
   return {dots,avgp,start,end};
 }
@@ -343,7 +346,7 @@ const GOAL_ADJ={bulk:250,cut:-400,maintain:0};
 // Day-to-day weight swings (water, food, salt) are about 0.5% of body weight, so one week against the week before
 // mostly measures noise. The trend is a straight line fitted through the weigh-ins of the last 4 weeks (or since the
 // last calorie change, so the change gets a fair test). It needs 8+ weigh-ins over 2+ weeks.
-// Returns {b: lbs/week, se, n, days} or null.
+// Returns {b: lbs/week, se, n, days, from: the day of its first weigh-in} or null.
 const TREND_DAYS=28;
 function trendFit(end,stop=end){
   const ch=cfg().calAdjOn||cfg().calAdj,start=ch&&ch>addDays(end,-TREND_DAYS)&&ch<=end?addDays(ch,1):addDays(end,-(TREND_DAYS-1)),pts=[];
@@ -351,7 +354,20 @@ function trendFit(end,stop=end){
   if(pts.length<8||(pts[pts.length-1][0]-pts[0][0])*7<14)return null;
   const mx=avg(pts.map(p=>p[0])),my=avg(pts.map(p=>p[1]));let sxy=0,sxx=0;for(const [x,y] of pts){sxy+=(x-mx)*(y-my);sxx+=(x-mx)**2}
   const b=sxy/sxx,a0=my-b*mx,res=pts.reduce((t,[x,y])=>t+(y-a0-b*x)**2,0);
-  return {b,se:Math.sqrt(res/(pts.length-2)/sxx),n:pts.length,days:Math.round((pts[pts.length-1][0]-pts[0][0])*7)};
+  return {b,from:addDays(start,Math.round(pts[0][0]*7)),se:Math.sqrt(res/(pts.length-2)/sxx),n:pts.length,days:Math.round((pts[pts.length-1][0]-pts[0][0])*7)};
+}
+// What you burn in a day, measured from your own log: the calories you ate on average, minus what your weight trend says
+// was stored (or plus what came off). A pound is about 3,500 cal, so 1 lb a week is 500 a day. Uses the same days as the
+// trend, up to yesterday. A day under DAY_MIN looks half logged and is left out. If you log a bit low the result reads a bit low
+// too, so it still fits a target you log against. Returns {cal, err} (± 2 standard errors of the trend), or null when
+// under 70% of the days (or under 14) have food, or the trend is too noisy to say (over ±300).
+const CAL_LB=3500,DAY_MIN=800;
+function dailyBurn(end){
+  const f=trendFit(end);if(!f)return null;
+  const ate=[];let n=0;for(let k=f.from;k<end;k=addDays(k,1)){n++;const c=foodTotals(S.days[k]||{}).c;if(c>=DAY_MIN)ate.push(c)}
+  const r50=v=>Math.round(v/50)*50,err=2*f.se*CAL_LB/7;
+  if(ate.length<14||ate.length<n*0.7||err>300)return null;
+  return {cal:r50(avg(ate)-f.b*CAL_LB/7),err:Math.max(50,r50(err))};
 }
 // The trend against the goal's weekly range. A calorie change is only suggested when the trend is clearly outside the
 // range (by 1.5 standard errors), and the trend without the last 4 days says the same, so a few salty or heavy-carb days

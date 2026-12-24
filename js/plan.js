@@ -136,7 +136,7 @@ function viewAccount(){
   h+=viewRequests();
   h+=pendingCard();
   h+=accountUI()+remindersCard()+stepsCard();
-  h+=`<div class="card"><h2>Backup</h2><p class="muted">Your data saves automatically. This copies all of it as text.</p><button class="small" data-act="copy">${S.copied?'Copied ✓':'Copy all data'}</button>${S.copyText?`<textarea readonly style="margin-top:8px;height:120px">${esc(S.copyText)}</textarea>`:''}</div>`;
+  h+=`<div class="card"><h2>Backup</h2><p class="muted">Your data saves automatically. <b>Copy a summary</b> is the last 8 weeks in plain words, to paste into Claude or send to a coach. <b>Copy all data</b> is everything.</p><div class="row wrap"><button class="small" data-act="copysum">${S.copied==='sum'?'Copied ✓':'Copy a summary'}</button><button class="small" data-act="copy">${S.copied==='all'?'Copied ✓':'Copy all data'}</button></div>${S.copyText?`<textarea readonly style="margin-top:8px;height:120px">${esc(S.copyText)}</textarea>`:''}</div>`;
   return h;
 }
 function viewPlan(){
@@ -184,7 +184,7 @@ function navBadges(){
   el.textContent=n>9?'9+':String(n);b.setAttribute('aria-description',`${n} suggestion${n>1?'s':''} waiting`);
 }
 function render(){
-  {const td=today(),pg=schedOn(td);const hs=$('#hsub');if(hs)hs.textContent=parseKey(td).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})+' · '+titleOf(pg)}
+  {const td=today(),pg=wpFor(td);const hs=$('#hsub');if(hs)hs.textContent=parseKey(td).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})+' · '+titleOn(td,pg)}
   S.needRender=false;
   let h=S.note?`<div class="banner warn">${esc(S.note)}</div>`:'';
   if(S.boot||(S.db&&!S.loaded&&!S.timedOut)){$('#app').innerHTML=h+`<div class="card" style="text-align:center;padding:28px 12px"><b>Loading your data…</b><div class="muted" style="margin-top:6px">Pulling your saved logs and workouts.</div></div>`;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));return}
@@ -199,9 +199,16 @@ function render(){
   if(S.sheet==='foods')h+=foodSheet();
   if(S.sheet==='cam')h+=camSheet();
   document.body.classList.toggle('sheeton',!!S.sheet);
+  // Every tap redraws the screen. Put the keyboard or VoiceOver focus back on the same button, or into a sheet that just
+  // opened (and back to the button that opened it), so nobody who uses one loses their place.
+  const at=document.activeElement,was=$('.sheet')?S.sheetWas:null,key=was&&!S.sheet?JSON.stringify({act:was}):at&&at.dataset&&at.dataset.act&&app.contains(at)?JSON.stringify(at.dataset):null;
   $('#app').innerHTML=h;
+  if(S.sheet&&!was)$('.sheet').focus({preventScroll:true});
+  else if(key){const b=[...app.querySelectorAll('[data-act]')].find(x=>JSON.stringify(x.dataset)===key);if(b)b.focus({preventScroll:true})}
+  S.sheetWas=S.sheet;for(const el of [$('header'),$('#nav'),...app.children])el.inert=!!S.sheet&&!el.classList.contains('sheet');
+  if(S.sheet==='foods'&&S.fq)filterFoods();
   if(keep){const sh=$('.sheet');if(sh){sh.style.animation='none';sh.scrollTop=keep}}
-  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));
+  document.querySelectorAll('#nav button').forEach(b=>{const on=b.dataset.tab===S.tab;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   navBadges();
 }
 // The header greets the person by name once it's known. Until then (and when signed out) it says Get Jacked.
@@ -209,7 +216,7 @@ function render(){
 const GREETINGS=['Hi','Good day','Howdy','Greetings','Salutations','Wassup wit it','Get working','You got this'],GREETING=GREETINGS[Math.floor(Math.random()*GREETINGS.length)];
 function greet(){const t=$('#htitle'),h=$('#hhi');if(!t||!h)return;const nm=((ME.profile&&ME.profile.display_name)||'').trim();h.hidden=!nm;h.textContent=GREETING+',';t.textContent=nm?nm+'!':'Get Jacked'}
 function meBadge(){const b=$('#me');if(!b)return;greet();const n=((ME.profile&&ME.profile.display_name)||(ME.user&&ME.user.email)||'').trim();b.textContent=n?n[0]:'?';b.classList.toggle('on',S.tab==='account')}
-function toggleAccount(){if(S.tab==='account'){S.tab=S.prevTab||'today'}else{S.prevTab=S.tab==='account'?'today':S.tab;S.tab='account';S.reqs=null;S.reqMsg=null;S.stepLink=undefined;S.push=undefined}S.swap=null;S.redo=false;render();window.scrollTo(0,0)}
+function toggleAccount(){if(S.tab==='account'){S.tab=S.prevTab||'today'}else{S.prevTab=S.tab==='account'?'today':S.tab;S.tab='account';S.reqs=null;S.reqMsg=null;S.stepLink=undefined;S.push=undefined;S.outAsk=false}S.swap=null;S.redo=false;render();window.scrollTo(0,0)}
 $('#me').addEventListener('click',toggleAccount);
 function softRender(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&$('#app').contains(a)){S.needRender=true;return}render()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(S.needRender){const a=document.activeElement;if(!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()}},50));

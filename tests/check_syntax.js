@@ -14,6 +14,12 @@ if (!fs.existsSync('css/app.css') || !html.includes('href="css/app.css"')) fail(
 // The service worker keeps these files for offline use, so its list has to match.
 const sw = fs.readFileSync('sw.js', 'utf8');
 for (const f of [...loaded, 'css/app.css']) if (!sw.includes(`'${f}'`)) fail(`sw.js doesn't list ${f} in SHELL`);
+const fonts = [...fs.readFileSync('css/app.css', 'utf8').matchAll(/url\((?:\.\.\/)?(fonts\/[^)]+)\)/g)].map(m => m[1]);
+for (const f of fonts) { if (!fs.existsSync(f)) fail(`css/app.css uses ${f}, which doesn't exist`); if (!sw.includes(`'${f}'`)) fail(`sw.js doesn't list ${f}`); }
+if (/https?:\/\//.test(html)) fail('index.html loads something from another site; keep it in the repo so the app opens offline');
+// The browser only lets the app talk to the hosts in vercel.json's Content-Security-Policy. They have to match config.js.
+const csp = fs.readFileSync('vercel.json', 'utf8'), host = (fs.readFileSync('config.js', 'utf8').match(/url: "https:\/\/([^"\/]+)"/) || [])[1];
+for (const u of [`https://${host}`, `wss://${host}`]) if (!host || !csp.includes(u)) fail(`vercel.json's Content-Security-Policy doesn't allow ${u} (the project in config.js)`);
 for (const f of [...loaded.filter(f => onDisk.includes(f)), 'config.js', 'sw.js']) {
   try { new Function(fs.readFileSync(f, 'utf8')); } catch (e) { fail(`${f}: ${e.message}`); }
 }
