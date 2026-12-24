@@ -10,8 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Get Jacked">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#06251b">
 <link rel="preload" href="fonts/jost.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 </head>
@@ -20,7 +19,7 @@
 <div id="auth" class="night"></div>
 <main id="app"></main>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="timer" role="group" aria-label="Rest timer"><b id="tleft">0:00</b><button data-t="-15" aria-label="15 seconds less">−15</button><button data-t="15" aria-label="15 seconds more">+15</button><button data-t="stop">Done</button></div>
+<div id="timer" class="night" role="group" aria-label="Rest timer"><b id="tleft">0:00</b><button data-t="-15" aria-label="15 seconds less">−15</button><button data-t="15" aria-label="15 seconds more">+15</button><button data-t="stop">Done</button></div>
 <nav id="nav" aria-label="Tabs">
   <button data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6h15v13.5h-15zM4.5 10.2h15M8.5 3.8v4M15.5 3.8v4"/></svg>Today</button>
   <button data-tab="workout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12M17 6v12M3.5 9v6M20.5 9v6M7 12h10"/></svg>Workout</button>

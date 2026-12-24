@@ -152,7 +152,7 @@ function chart(series,{h=170,goal=null,xl=null,yf=v=>Math.round(v),span=0,last=f
   const txt=(x,y,t,o='')=>`<text x="${x}" y="${y}" ${o}>${t}</text>`;
   let g='';const st=niceStep(y1-y0);
   for(let v=Math.ceil(y0/st)*st;v<=y1+1e-9;v+=st)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/>`+txt(0,+Y(v)+4,+v.toFixed(2));
-  if(goal!=null)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(goal)}" y2="${Y(goal)}" stroke="var(--good)" stroke-dasharray="2 4"/>`+txt(W-R,+Y(goal)-5,'goal '+goal,'text-anchor="end" style="fill:var(--good)"');
+  if(goal!=null)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(goal)}" y2="${Y(goal)}" stroke="var(--muted)" stroke-dasharray="2 4"/>`+txt(W-R,+Y(goal)-5,'goal '+goal,'text-anchor="end"');
   let end=null;const tips=[];
   for(const s of series){
     const q=s.pts;if(!q.length)continue;
@@ -163,7 +163,7 @@ function chart(series,{h=170,goal=null,xl=null,yf=v=>Math.round(v),span=0,last=f
     if(s.label){const p0=q[0],up=q[1]&&q[1][1]>p0[1],atEnd=p0[0]===x1&&x1>x0;g+=txt(+X(p0[0])+(atEnd?0:2),Math.max(10,+Y(p0[1])+(up?16:-9)),esc(s.label),atEnd?'text-anchor="end"':'')}
     for(const p of q)if(p[2])tips.push([+X(p[0]),+Y(p[1]),p[2]]);
   }
-  if(end&&last)g+=`<circle cx="${X(end[0])}" cy="${Y(end[1])}" r="4.5" fill="var(--text)" stroke="var(--bg)" stroke-width="2"/>`+txt(+X(end[0])+9,+Y(end[1])+4.5,yf(end[1]),'class="now"');
+  if(end&&last)g+=`<circle cx="${X(end[0])}" cy="${Y(end[1])}" r="4.5" fill="var(--accent)" stroke="var(--bg)" stroke-width="2"/>`+txt(+X(end[0])+9,+Y(end[1])+4.5,yf(end[1]),'class="now"');
   if(xl)g+=txt(L,H-4,esc(xl[0]))+txt(W-R,H-4,esc(xl[1]),'text-anchor="end"');
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="chart"${tips.length?` data-tips="${esc(JSON.stringify(tips))}"`:''}>${g}</svg>`;
 }

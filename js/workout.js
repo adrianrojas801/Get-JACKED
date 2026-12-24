@@ -45,7 +45,7 @@ const MUS_SEEN=new Map();   // the answer for a name never changes, and this is 
 function musFor(name){let m=MUS_SEEN.get(name);if(m===undefined){const n=String(name||'').toLowerCase(),r=MUS_RULES.find(([re])=>re.test(n));MUS_SEEN.set(name,m=r?{p:r[1],s:r[2]}:null)}return m}
 // ---------- the figure ----------
 // Drawn like a lit sculpture: every muscle is its own top-to-bottom gradient, so the light always comes from above.
-// The gradients live once in the page (FIG_DEFS). Set "m" follows the theme; set "n" is for the black stages. 0 is a muscle
+// The gradients live once in the page (FIG_DEFS). Set "m" follows the theme; set "n" is for the forest stages. 0 is a muscle
 // at rest, 1 to 3 is how strongly it's lit, b is the body itself. Colors come from --m0a, --m0b and so on in app.css.
 // The body is one gradient from head to toe, so the shapes it is made of meet without a visible edge. Each muscle has its own.
 document.body.insertAdjacentHTML('afterbegin',`<svg class="figdefs" width="0" height="0" aria-hidden="true">${['m','n'].map(g=>`<g class="${g==='n'?'night':''}">${['b',0,1,2,3].map(i=>`<linearGradient id="${g}${i}" x1="0" y1="0" x2="0" ${i==='b'?'y2="198" gradientUnits="userSpaceOnUse"':'y2="1"'}><stop offset="0" style="stop-color:var(--m${i}a)"/><stop offset="1" style="stop-color:var(--m${i}b)"/></linearGradient>`).join('')}</g>`).join('')}</svg>`);
@@ -93,7 +93,7 @@ const FIG_BACK=[...FIG_ARMS,
   ['triceps','M25.2 56.4 C21.8 57.6 19.6 62 19.2 67 C19 70.6 19.4 73.6 20.2 76 C21.4 76.6 22.6 76.6 23.8 76 C26.2 72 28 66.4 28.1 61.6 C28 59.4 27 57.4 25.2 56.4Z']];
 // Muscles that sit deeper or aren't tracked: the neck and the kneecaps, drawn as part of the body so the outline reads as a person.
 const FIG_PLAIN={front:['M45.6 21 C46 25.4 47.6 30 49.7 34.2 L49.7 36 C47.4 35.8 46 35.4 45.4 34.6 C45.6 30 45.4 25.4 45.6 21 Z','M36.8 145.6 C38.6 144.8 40.6 145.2 41.6 146.6 C41.6 148.6 40.6 150.2 39 150.4 C37.4 150 36.6 148 36.8 145.6 Z'],back:[]};
-// lv: {muscle: 0..3}. opts.side: 'front' or 'back' for one figure, otherwise both. opts.night: for a black stage.
+// lv: {muscle: 0..3}. opts.side: 'front' or 'back' for one figure, otherwise both. opts.night: for the forest stage.
 // opts.tap makes muscles tappable (data-mus); opts.sel outlines one.
 function bodySVG(lv,cls,opts={}){
   const g=opts.night?'n':'m',one=(list,plain)=>{

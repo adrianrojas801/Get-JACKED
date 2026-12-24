@@ -1052,7 +1052,7 @@ async def the_look(browser, errors):
     page = await new_page(browser, errors, seed)
     await page.goto(URL); await idle(page, 300); await sign_in(page)
 
-    # Every text color on every surface it's used on, in both themes and on the black stage.
+    # Every text color on every surface it's used on, in both themes and on the forest stage.
     low = await page.evaluate("""(() => {
       const c = document.createElement('canvas').getContext('2d', {willReadFrequently: true}), out = [];
       const lum = v => { c.fillStyle = v; c.fillRect(0, 0, 1, 1); const f = x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4;
@@ -1060,12 +1060,13 @@ async def the_look(browser, errors):
       const el = document.body.appendChild(document.createElement('div')), root = document.documentElement, was = root.dataset.theme;
       for (const [theme, cls] of [['light', ''], ['dark', ''], ['light', 'night']]) {
         root.dataset.theme = theme; el.className = cls; const v = n => lum(getComputedStyle(el).getPropertyValue(n).trim());
-        for (const t of ['--text', '--muted', '--good', '--warn', '--bad']) for (const s of ['--bg', '--card', '--field', '--chip']) {
+        const pairs = [['--onfill', '--fill'], ...['--text', '--muted', '--good', '--warn', '--bad'].flatMap(t => ['--bg', '--card', '--field', '--chip'].map(s => [t, s]))];
+        for (const [t, s] of pairs) {
           const [a, b] = [v(t), v(s)], r = (Math.max(a, b) + .05) / (Math.min(a, b) + .05); if (r < 4.5) out.push(`${theme} ${cls} ${t} on ${s} ${r.toFixed(2)}`) } }
       el.remove(); if (was === undefined) delete root.dataset.theme; else root.dataset.theme = was; return out })()""")
     check(not low, f"Text colors pass 4.5:1 on every surface, light and dark {' '.join(low)}".strip())
 
-    # The smallest phone, with long names: nothing sticks out sideways, and each tab opens on its black stage.
+    # The smallest phone, with long names: nothing sticks out sideways, and each tab opens on its forest stage.
     await page.set_viewport_size({"width": 320, "height": 640})
     wide, stage = [], []
     for tab, extra in (("today", ""), ("workout", ""), ("progress", "S.psec='body'"), ("progress", "S.psec='lifts'"), ("progress", "S.psec='friends'"), ("plan", ""), ("plan", "S.openDay='a'"), ("account", ""), ("today", "S.sheet='foods'")):
@@ -1073,9 +1074,9 @@ async def the_look(browser, errors):
         if await page.evaluate("document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('#app button, #app input, #app select, #app h2')].some(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1) })"):
             wide.append(f"{tab} {extra}")
         if tab in ("today", "workout", "plan") and not extra:
-            stage.append(await page.evaluate("getComputedStyle(document.querySelector('#app .stage')).backgroundColor === 'rgb(0, 0, 0)'"))
+            stage.append(await page.evaluate("getComputedStyle(document.querySelector('#app .stage')).backgroundColor === getComputedStyle(document.querySelector('header')).backgroundColor && document.querySelector('#app').firstElementChild.matches('.stage')"))
     check(not wide, f"Nothing runs off the side of a small phone, even with long names {wide or ''}".strip())
-    check(stage == [True] * 3, "Today, Workout and Plan open on the black stage")
+    check(stage == [True] * 3, "Today, Workout and Plan open on the forest stage")
     await page.set_viewport_size({"width": 390, "height": 844})
 
     # Charts: touching one shows the date and the value under the finger.
