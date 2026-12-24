@@ -9,7 +9,7 @@ $('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   if(c){window.scrollTo(0,Math.min(y0,Math.max(0,document.documentElement.scrollHeight-innerHeight)));c.scrollIntoView({block:'start',behavior:'smooth'})}
   // Tapping the tab you're already on glides to the top. Switching to another tab jumps.
   else if(same){window.scrollTo(0,Math.min(y0,Math.max(0,document.documentElement.scrollHeight-innerHeight)));glideTop()}
-  else{window.scrollTo(0,0);void m.offsetWidth;m.classList.add('enter');clearTimeout(m._et);m._et=setTimeout(()=>m.classList.remove('enter'),450)}});
+  else{window.scrollTo(0,0);enterMain()}});
 const app=$('#app');
 // Keyboard: Escape closes a sheet, and Enter or Space taps things that act as buttons but aren't one.
 document.addEventListener('keydown',e=>{
@@ -101,7 +101,7 @@ app.addEventListener('click',e=>{
   else if(act==='qmove'){const ps=clone(presets());const p=ps[i];if(!p)return;const g=p.g||'Other';const dir=+ds.v;let j=i+dir;while(j>=0&&j<ps.length&&(ps[j].g||'Other')!==g)j+=dir;if(j<0||j>=ps.length)return;[ps[i],ps[j]]=[ps[j],ps[i]];const s=clone(cfg());s.presets=ps;putSettings(s);render()}
   else if(act==='qdel'){const p=presets()[i];if(!p)return;const before=clone(cfg()),s=clone(cfg());const ps=clone(presets());ps.splice(i,1);s.presets=ps;putSettings(s);render();undoSettings(before,p.n)}
   else if(FOOD_SRC[act]){const p=FOOD_SRC[act]()[i];if(!p)return;const d=addFood(dayDoc(S.dk),p);putDay(S.dk,d);refreshFood(d,p.n);
-    const sp=b.querySelector('.qn');if(sp){sp.classList.remove('pop');void sp.offsetWidth;sp.classList.add('pop')}b.classList.remove('ring');void b.offsetWidth;b.classList.add('ring');
+    const sp=b.querySelector('.qn');if(sp){sp.classList.remove('pop');void sp.offsetWidth;sp.classList.add('pop')}
     try{navigator.vibrate&&navigator.vibrate(15)}catch(x){}}
   else if(act==='rckeep'){const p=recentFoods(S.dk)[i];if(!p)return;const s=clone(cfg());const ps=clone(presets());const gs=foodGroups();ps.push(Object.assign({g:gs.includes('Snacks')?'Snacks':gs[0]||'Other'},p));s.presets=ps;putSettings(s);render()}
   else if(act==='copyday'){const y=S.days[addDays(S.dk,-1)];if(!y)return;const d=dayDoc(S.dk);for(const f of y.food||[])addFood(d,f,f.q||1);putDay(S.dk,d);render()}
@@ -177,6 +177,7 @@ app.addEventListener('click',e=>{
   else if(act==='hmonth'){const d=parseKey(ds.m+'-01');d.setMonth(d.getMonth()+(+ds.v));S.hMonth=keyOf(d).slice(0,7);S.hDay=null;render()}
   else if(act==='hday'){S.hDay=S.hDay===ds.d?null:ds.d;render()}
   else if(act==='hopen'){const w=S.workouts[ds.id];if(!w)return;S.wd=w.date;S.wp=w.prog;S.exOpen=null;S.swap=null;S.reorder=false;S.tab='workout';render();scrollTo(0,0)}
+  else if(act==='musall'){S.musAll=!S.musAll;render()}
   else if(act==='recall'){S.recAll=!S.recAll;render()}
   else if(act==='adjcal'){const s=clone(cfg());s.cal=T().cal+(+ds.v);s.calAdj=weekStart(today());s.calAdjOn=today();putSettings(s);render()}
   else if(act==='focus'){const s=clone(cfg()),f=focusList();s.focus=f.includes(ds.k)?f.filter(k=>k!==ds.k):[...f,ds.k];putSettings(s);render()}
@@ -236,7 +237,7 @@ app.addEventListener('touchend',endSwipe);app.addEventListener('touchcancel',end
 // Listens on the whole page, because a short section leaves empty space below #app.
 let PS=null;const PSEC=['body','lifts','friends'];
 document.addEventListener('touchstart',e=>{
-  PS=null;if(S.tab!=='progress'||S.sheet||e.touches.length!==1||e.target.closest('input,textarea,select,.sheet,#nav,#timer'))return;
+  PS=null;if(S.tab!=='progress'||S.sheet||e.touches.length!==1||e.target.closest('input,textarea,select,.sheet,.chart,#nav,#timer'))return;   // dragging along a chart reads it
   PS={x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now()};
 },{passive:true});
 document.addEventListener('touchend',e=>{

@@ -20,7 +20,7 @@ New to the repo? Read **Start here**, then **How the app works**. Rules for comm
 | `css/app.css` | All styles. |
 | `sw.js` | Service worker. Caches the app's own files so it opens offline, and shows push reminders. |
 | `config.js` | Supabase URL and **publishable** key. Public on purpose: row-level security (RLS) keeps data private. |
-| `vendor/supabase.js`, `fonts/` | supabase-js and the heading font, kept in the repo so nothing loads from a CDN. |
+| `vendor/supabase.js`, `fonts/` | supabase-js and the heading font (Jost), kept in the repo so nothing loads from a CDN. |
 | `vercel.json` | Security headers. The Content-Security-Policy lists the Supabase host, so update it if the project in `config.js` changes. |
 | `supabase/migrations/` | Every database change, applied in order. |
 | `supabase/functions/` | Three optional server functions: `food-estimate`, `send-reminders` and `rest-alert`. |
@@ -57,7 +57,7 @@ The scripts in `js/` share one global scope and load in this order, so a file ca
 
 ### Screens
 
-- **Today:** progress rings, today's workout, six top foods, the food log, a short body card. **Add foods** opens the full list. The camera button next to it appears only when photo estimates are set up.
+- **Today:** today's session and the week, then calories, protein and steps, six top foods, the food log, and a short body section. **Add foods** opens the full list. The camera button next to it appears only when photo estimates are set up.
 - **Workout:** one open exercise at a time with sets, a target, and a rest timer.
 - **Progress:** Body, Lifts and Friends. Lifts ends with a calendar of every workout. A section with no data yet is hidden or one line.
 - **Plan:** targets and the program editor. Account (top-right initial) has sharing, steps, reminders and intake requests for the admin.

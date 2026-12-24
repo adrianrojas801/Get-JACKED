@@ -130,16 +130,17 @@ const trained=w=>!!w&&(w.ex||[]).some(e=>setsDone(e).length);
 // ---------- timer ----------
 // The end time is also kept on the phone (keepRest), so a rest carries on if the phone closes the app in the middle of it.
 const TM={end:0,iv:null},REST_OVER=90;   // seconds the "Rest done" bar stays up
-function startTimer(sec){pushEndpoint();runTimer(Date.now()+sec*1000)}
-function runTimer(end){TM.end=end;TM.buzzed=false;$('#timer').classList.add('show');$('#timer').classList.remove('over');clearInterval(TM.iv);TM.iv=setInterval(tick,250);keepRest();tick()}
+function startTimer(sec){TM.total=sec*1000;pushEndpoint();runTimer(Date.now()+sec*1000)}
+function runTimer(end){TM.end=end;TM.total=Math.max(TM.total||0,end-Date.now());TM.buzzed=false;$('#timer').classList.add('show');$('#timer').classList.remove('over');clearInterval(TM.iv);TM.iv=setInterval(tick,250);keepRest();tick()}
 const keepRest=()=>LS.set(lsKey('rest'),TM.end);
 function restoreTimer(){const end=num(LS.get(lsKey('rest')));if(!end||TM.iv)return;
   if(Date.now()-end>REST_OVER*1000){LS.del(lsKey('rest'));return}
   runTimer(end);TM.buzzed=end<Date.now();TM.armed=true;disarmRest()}   // the bar is on screen again, so no push for this rest
 function tick(){const left=Math.round((TM.end-Date.now())/1000);const el=$('#tleft');
+  $('#timer').style.setProperty('--left',Math.max(0,Math.min(1,(TM.end-Date.now())/(TM.total||1))).toFixed(4));   // the line across the top runs out with the rest
   if(left<=0){el.textContent='Rest done. Go!';$('#timer').classList.add('over');if(!TM.buzzed){TM.buzzed=true;try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}if(left<-REST_OVER)stopTimer();return}
   el.textContent=Math.floor(left/60)+':'+pad(left%60)}
-function stopTimer(){clearInterval(TM.iv);TM.iv=null;LS.del(lsKey('rest'));$('#timer').classList.remove('show','over');disarmRest()}
+function stopTimer(){clearInterval(TM.iv);TM.iv=null;TM.total=0;LS.del(lsKey('rest'));$('#timer').classList.remove('show','over');disarmRest()}
 // Rest alert: the page can't run while the phone is locked, so when you leave the app mid-rest the rest-alert function pushes "Rest done" at the end time.
 // Needs reminders turned on (the same push subscription). Coming back to the app cancels it, since the timer is on screen again.
 async function armRest(){
@@ -159,4 +160,4 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(TM.iv&&TM.end-Date.now()>=3000){TM.armed=true;armRest()}}
   else if(TM.armed)disarmRest();
 });
-$('#timer').addEventListener('click',e=>{const t=e.target.dataset.t;if(!t)return;if(t==='stop')return stopTimer();TM.end+= +t*1000;keepRest();if(TM.end-Date.now()>0)$('#timer').classList.remove('over');tick()});
+$('#timer').addEventListener('click',e=>{const t=e.target.dataset.t;if(!t)return;if(t==='stop')return stopTimer();TM.end+= +t*1000;if(+t>0)TM.total=Math.max(TM.total||0,TM.end-Date.now());keepRest();if(TM.end-Date.now()>0)$('#timer').classList.remove('over');tick()});

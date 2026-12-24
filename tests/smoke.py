@@ -341,8 +341,8 @@ async def with_history(browser, errors):
     page = await new_page(browser, errors, seed, buddy)
     await page.goto(URL); await idle(page, 300); await sign_in(page)
     app = (await page.inner_text("#app")).lower()
-    check(await page.locator("#hero .ring").count() == 3 and await page.locator(".wkstrip .wd").count() == 7
-          and "workouts this week" in app, "Today shows the three rings and the week strip")
+    check(await page.locator("#hero .gauge").count() == 3 and await page.locator(".wkstrip .wd").count() == 7
+          and "workouts this week" in app, "Today shows the day's three numbers and the week strip")
     check("week check-in" in app and "1 of 7 workouts" in app and "stalled: lat pulldown" in app,
           "Today opens with last week's check-in")
     await page.click("nav button[data-tab=plan]"); await idle(page, 1200)
@@ -360,7 +360,7 @@ async def with_history(browser, errors):
     await page.click("button[data-act=quick]"); await idle(page, 300)
     food = await page.evaluate(f"(window.__docs['days/{ago(0)}']||{{}}).food||[]")
     check(len(food) == 1 and food[0]["n"] == "Burrito" and "700" in await page.inner_text("#hero"),
-          "Tapping a recent food logs it and updates the rings")
+          "Tapping a recent food logs it and updates the numbers")
     names = await page.evaluate("""(()=>{const keep=S.settings.presets;
         S.settings.presets=[{n:'Oats',c:150,p:5},{n:'Bar',c:150,p:20},{n:'Burrito',c:700,p:40}];
         const a=topFoods(S.dk).map(f=>f.n);
@@ -772,7 +772,7 @@ async def with_history(browser, errors):
     await idle(page, 400)
     check(await page.locator("button[data-v=friends].on").count() == 1, "Swiping in the empty space below the cards also changes section")
     await page.click("button[data-act=psec][data-v=lifts]"); await idle(page, 300)
-    heads = await page.eval_on_selector_all("#app .card h2", "h => h.map(x => x.textContent.trim().toLowerCase())")
+    heads = await page.eval_on_selector_all("#app h2", "h => h.map(x => x.textContent.trim().toLowerCase())")
     check(heads.index("sets per muscle") < heads.index("lifts") < heads.index("lifts this week") < heads.index("records"),
           "Lifts opens with the muscle figure, then the lift chart, then this week's lifts and records")
     await page.select_option("#liftsel", "Lat pulldown"); await idle(page, 200)
@@ -882,7 +882,7 @@ async def with_history(browser, errors):
           and "couldn’t save" not in (await page.inner_text("#app")).lower(), "With no signal, a change is kept on the phone without an error")
     await page.reload(); await idle(page, 900)
     check(not await page.evaluate("document.body.classList.contains('signedout')")
-          and await page.input_value("input[data-day=weight]") == "172.4" and await page.locator("#hero .ring").count() == 3,
+          and await page.input_value("input[data-day=weight]") == "172.4" and await page.locator("#hero .gauge").count() == 3,
           "The app reopens with no signal, showing your data and the unsent change")
     await page.evaluate("sessionStorage.removeItem('mockoffline'); window.dispatchEvent(new Event('online'))")
     await idle(page, 5500)
@@ -907,7 +907,7 @@ async def ordinary_days(browser, errors):
 
     # Midnight passes with the app open on "today".
     await page.evaluate("dayNow = S.dk = S.wd = addDays(today(), -1); S.wp = 'a'; rollDay()")
-    check(await page.evaluate("S.dk === today()") and "today ·" in (await app()).lower(), "When the day changes, Today moves to the new day")
+    check(await page.evaluate("S.dk === today()") and await page.inner_text(".daynav b") == "Today", "When the day changes, Today moves to the new day")
     await page.click("nav button[data-tab=workout]"); await idle(page, 200)
     check(await page.input_value("#wdate") == ago(0), "The Workout tab opens the new day too")
     check(await page.locator("#xss").count() == 0 and "</select>" in await page.inner_text("#wprog"), "A day name with symbols in it shows as plain text")
@@ -918,11 +918,11 @@ async def ordinary_days(browser, errors):
 
     # A session done on a day the plan had something else.
     await page.fill("#wdate", ago(3)); await page.dispatch_event("#wdate", "change"); await idle(page, 200)
-    check(await page.input_value("#wprog") == "b" and "2/2 sets" in await app(), "Picking a past date opens the session you did, not the one planned")
+    check(await page.input_value("#wprog") == "b" and "2 of 2 sets" in await app(), "Picking a past date opens the session you did, not the one planned")
     await page.click("nav button[data-tab=today]")
     for _ in range(3):
         await page.click("button[data-act=day][data-v='-1']")
-    check("leg day" in (await app()).lower() and "open workout ✓" in (await app()).lower(), "Today shows that session's name for that day")
+    check("leg day" in (await app()).lower() and "see workout" in (await app()).lower(), "Today shows that session's name for that day")
     await page.click("button[data-act=gotoday]"); await idle(page, 200)
 
     # Half portions, from the estimate through to the log.
@@ -995,7 +995,7 @@ async def looking_back(browser, errors):
     await page.click("[data-act=psec][data-v=body]"); await idle(page, 200)
     body = await page.inner_text("#app")
     check("You burn about 2,600 cal a day" in body and "Your target is 100 over" in body, "Bodyweight shows what you burn, measured from the log")
-    dots = lambda: page.locator(".card:has([data-act=wrange]) svg circle").count()
+    dots = lambda: page.locator(".stage:has([data-act=wrange]) svg.chart .dot").count()
     short = await dots()
     await page.click("button[data-act=wrange][data-v='365']")
     year = await dots()
@@ -1036,6 +1036,81 @@ async def looking_back(browser, errors):
     await page.context.close()
 
 
+async def the_look(browser, errors):
+    """The design rules that can be measured: contrast, small phones, charts you can read by touch, and motion."""
+    today = datetime.date.today()
+    ago = lambda n: (today - datetime.timedelta(days=n)).isoformat()
+    lift = lambda n, w=None: {"n": n, "s": 2, "r": "8-12", "rest": 90, **({"sets": [{"w": w, "r": 10, "d": True}] * 2} if w else {})}
+    names = ["Incline Smith press", "Lat pulldown", "Leg press", "Cable lateral raise", "Cable crunch", "Standing calf raise machine", "Overhead cable triceps extension", "Cable hammer curl"]
+    long = "Push (chest priority and a long name)"
+    seed = {"settings/main": {"cal": 2700, "pro": 150, "goal": 190, "focus": ["chest"], "welcomed": True, "program": {
+                "days": {"a": {"t": long, "ex": [lift(n) for n in names]}}, "order": ["a"], "sched": ["a"] * 7}}}
+    for n in range(30):
+        seed[f"days/{ago(n)}"] = {"date": ago(n), "weight": round(180 + n / 20, 1), "food": [{"n": "Extraordinarily long restaurant sandwich name", "c": 700, "p": 50, "q": 1}]}
+    for n in (0, 3, 6):
+        seed[f"workouts/{ago(n)}_a"] = {"date": ago(n), "prog": "a", "title": long, "done": bool(n), "updated": 1, "ex": [lift(x, 100 - n) if n else lift(x) | {"sets": [{"w": "", "r": "", "d": False}] * 2} for x in names]}
+    page = await new_page(browser, errors, seed)
+    await page.goto(URL); await idle(page, 300); await sign_in(page)
+
+    # Every text color on every surface it's used on, in both themes and on the black stage.
+    low = await page.evaluate("""(() => {
+      const c = document.createElement('canvas').getContext('2d', {willReadFrequently: true}), out = [];
+      const lum = v => { c.fillStyle = v; c.fillRect(0, 0, 1, 1); const f = x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4;
+        const [r, g, b] = c.getImageData(0, 0, 1, 1).data; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b) };
+      const el = document.body.appendChild(document.createElement('div')), root = document.documentElement, was = root.dataset.theme;
+      for (const [theme, cls] of [['light', ''], ['dark', ''], ['light', 'night']]) {
+        root.dataset.theme = theme; el.className = cls; const v = n => lum(getComputedStyle(el).getPropertyValue(n).trim());
+        for (const t of ['--text', '--muted', '--good', '--warn', '--bad']) for (const s of ['--bg', '--card', '--field', '--chip']) {
+          const [a, b] = [v(t), v(s)], r = (Math.max(a, b) + .05) / (Math.min(a, b) + .05); if (r < 4.5) out.push(`${theme} ${cls} ${t} on ${s} ${r.toFixed(2)}`) } }
+      el.remove(); if (was === undefined) delete root.dataset.theme; else root.dataset.theme = was; return out })()""")
+    check(not low, f"Text colors pass 4.5:1 on every surface, light and dark {' '.join(low)}".strip())
+
+    # The smallest phone, with long names: nothing sticks out sideways, and each tab opens on its black stage.
+    await page.set_viewport_size({"width": 320, "height": 640})
+    wide, stage = [], []
+    for tab, extra in (("today", ""), ("workout", ""), ("progress", "S.psec='body'"), ("progress", "S.psec='lifts'"), ("progress", "S.psec='friends'"), ("plan", ""), ("plan", "S.openDay='a'"), ("account", ""), ("today", "S.sheet='foods'")):
+        await page.evaluate(f"(() => {{ S.sheet = null; S.tab = '{tab}'; {extra}; render() }})()")
+        if await page.evaluate("document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('#app button, #app input, #app select, #app h2')].some(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1) })"):
+            wide.append(f"{tab} {extra}")
+        if tab in ("today", "workout", "plan") and not extra:
+            stage.append(await page.evaluate("getComputedStyle(document.querySelector('#app .stage')).backgroundColor === 'rgb(0, 0, 0)'"))
+    check(not wide, f"Nothing runs off the side of a small phone, even with long names {wide or ''}".strip())
+    check(stage == [True] * 3, "Today, Workout and Plan open on the black stage")
+    await page.set_viewport_size({"width": 390, "height": 844})
+
+    # Charts: touching one shows the date and the value under the finger.
+    await page.evaluate("S.sheet = null; S.tab = 'progress'; S.psec = 'body'; render()")
+    chart = page.locator("svg.chart[data-tips]").first
+    box = await chart.bounding_box()
+    check(await chart.locator(".tip").count() == 0, "A chart starts without a tooltip")
+    await page.mouse.move(box["x"] + box["width"] * .4, box["y"] + box["height"] / 2)
+    first = await chart.locator(".tip").text_content()
+    await page.mouse.move(box["x"] + box["width"] * .8, box["y"] + box["height"] / 2)
+    check("18" in first and first != await chart.locator(".tip").text_content(), "Moving along the chart reads out each day's weight")
+
+    # The muscle list is folded to what matters, with the rest one tap away.
+    await page.evaluate("S.psec = 'lifts'; render()")
+    some = await page.locator(".mlist li").count()
+    await page.click("button[data-act=musall]")
+    check(0 < some < await page.locator(".mlist li").count(), "Sets per muscle shows the ones that matter, and all of them on request")
+
+    # The rest timer's line runs out with the rest.
+    await page.evaluate("startTimer(90)")
+    left = lambda: page.evaluate("+document.querySelector('#timer').style.getPropertyValue('--left')")
+    full = await left()
+    await page.evaluate("TM.end = Date.now() + 30000"); await until(page, "+document.querySelector('#timer').style.getPropertyValue('--left') < .4", 1500)
+    check(full > .95 and .25 < await left() < .4, "The line on the rest timer drains as the rest runs out")
+    await page.evaluate("stopTimer()")
+
+    # Motion: only when a tab opens, and none at all when the phone asks for less.
+    await page.click("nav button[data-tab=today]")
+    moving = await page.evaluate("document.getAnimations().length")
+    await page.emulate_media(reduced_motion="reduce")
+    await page.click("nav button[data-tab=plan]"); await page.click("nav button[data-tab=today]")
+    check(moving > 0 and await page.evaluate("document.getAnimations().length") == 0, "Tabs fade in, and don't when the phone is set to reduce motion")
+    await page.context.close()
+
+
 async def main():
     errors, failed = [], []
 
@@ -1050,7 +1125,7 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         # Each part has its own browser profile, so they run at the same time. Name parts on the command line to run just those.
-        parts = [new_person, older_account, with_history, ordinary_days, looking_back]
+        parts = [new_person, older_account, with_history, ordinary_days, looking_back, the_look]
         await asyncio.gather(*(run(part) for part in parts if not sys.argv[1:] or part.__name__ in sys.argv[1:]))
         await browser.close()
     write_summary(errors)

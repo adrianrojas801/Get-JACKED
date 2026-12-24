@@ -76,13 +76,13 @@ function viewProgress(){
   // Older weigh-ins get their own ranges; the last 3 months is what the advice is about, so it comes first.
   const ranges=span>90?[[90,'3 months'],[365,'1 year'],...(span>365?[[span,'All']]:[])]:[],range=ranges.some(x=>x[0]===S.wrange)?S.wrange:90;
   const ws=weightSeries(Math.min(range,Math.max(span,90))),burn=dailyBurn(td);
-  let h=`<div class="card">${titled('bw','Bodyweight',`Dots are daily weigh-ins and the line is the 7-day average. The trend is a line fitted through the last 4 weeks of weigh-ins (or since your last calorie change), so a salty meal or a big workout doesn't move it. ${goalOf()==='bulk'?'The goal for this bulk is':'Your goal weight is'} ${t.goal} lbs. Weigh in the morning, after the bathroom and before eating.${burn?' What you burn is measured from your own log: the calories you ate, minus what the trend says you stored (about 3,500 a pound). The ± covers the scale’s ups and downs, not food you didn’t log.':''}`)}<div class="kpis" style="margin-top:10px"><div class="kpi"><b>${A?r1(A):'–'}</b><span>7-day avg (lbs)</span></div><div class="kpi"><b>${tr.ch!=null?(tr.ch>=0?'+':'')+r1(tr.ch):'–'}</b><span>trend (lbs/week)</span></div></div>
+  let h=`<section class="stage night">${titled('bw','Bodyweight',`Dots are daily weigh-ins and the line is the 7-day average. The trend is a line fitted through the last 4 weeks of weigh-ins (or since your last calorie change), so a salty meal or a big workout doesn't move it. ${goalOf()==='bulk'?'The goal for this bulk is':'Your goal weight is'} ${t.goal} lbs. Weigh in the morning, after the bathroom and before eating.${burn?' What you burn is measured from your own log: the calories you ate, minus what the trend says you stored (about 3,500 a pound). The ± covers the scale’s ups and downs, not food you didn’t log.':''}`)}<div class="kpis"><div class="kpi"><b>${A?r1(A):'–'}</b><span>7-day avg (lbs)</span></div><div class="kpi"><b>${tr.ch!=null?(tr.ch>=0?'+':'')+r1(tr.ch):'–'}</b><span>trend (lbs/week)</span></div></div>
     <p style="margin:10px 0 6px">${verdict}</p>${adj}${eta?`<p class="muted" style="margin:8px 0 0">${eta}</p>`:''}
     ${burn?`<p class="muted" style="margin:8px 0 10px">You burn about <b>${fmt(burn.cal)}</b> cal a day (±${burn.err}). Your target is ${Math.abs(t.cal-burn.cal)<50?'right at that':`${fmt(Math.abs(t.cal-burn.cal))} ${t.cal>burn.cal?'over':'under'}`}.</p>`:''}
     ${ranges.length?`<div class="seg" style="margin:12px 0 4px">${ranges.map(([v,l])=>`<button class="${v===range?'on':''}" aria-pressed="${v===range}" data-act="wrange" data-v="${v}">${l}</button>`).join('')}</div>`:''}
-    ${chart([{pts:ws.dots,color:'var(--muted)',dots:true},{pts:ws.avgp,color:'var(--accent)'}],{goal:t.goal,xl:[short(ws.dots.length?addDays(ws.start,ws.dots[0][0]):ws.start),short(ws.end)]})}
-    </div>`;
-  h=(S.showCheckin?checkinCard(false):lastWeekLogged()?`<button class="small" data-act="checkshow" style="margin:4px 0">Last week’s check-in</button>`:'')+h+phaseCard();
+    ${chart([{pts:ws.dots,color:'var(--muted)',dots:true},{pts:ws.avgp,color:'var(--accent)'}],{goal:t.goal,yf:r1,last:true,xl:[short(ws.dots.length?addDays(ws.start,ws.dots[0][0]):ws.start),short(ws.end)]})}
+    </section>`;
+  h+=(S.showCheckin?checkinCard(false):lastWeekLogged()?`<div class="card linkrow"><button class="link" data-act="checkshow">Last week’s check-in</button></div>`:'')+phaseCard();
   // nutrition & habits (last 7 full days)
   const y=addDays(td,-1);const fd=[];for(let i=0;i<7;i++){const d=S.days[addDays(y,-i)];if(d&&(d.food||[]).length)fd.push(foodTotals(d))}
   const pHit=fd.filter(x=>x.p>=t.pro).length;
@@ -126,19 +126,19 @@ function viewProgress(){
     const view=bw?'e1':S.lview==='e1'?'e1':'reps';
     if(!bw)h+=`<div class="seg" style="margin:10px 0 4px">${[['reps','Reps'],['e1','Est. 1RM']].map(([v,l])=>`<button class="${v===view?'on':''}" aria-pressed="${v===view}" data-act="lview" data-v="${v}">${l}</button>`).join('')}</div>`;
     if(view==='reps')h+=repsView(S.lift);
-    else{h+=chart([{pts:sess.map((x,i)=>[i,x.v]),color:'var(--accent)'}],{xl:sess.length>1?[short(sess[0].date),short(sess[sess.length-1].date)]:null});
+    else{h+=chart([{pts:sess.map((x,i)=>[i,x.v,`${short(x.date)} · ${x.top}`]),color:'var(--accent)'}],{last:true,xl:sess.length>1?[short(sess[0].date),short(sess[sess.length-1].date)]:null});
       h+=`<div class="muted">${bw?'Most reps in a set, each session.':'Estimated 1-rep max, best set each session.'}</div><table class="simple" style="margin-top:6px"><tr><th>Date</th><th>Best set</th><th>${bw?'Reps':'Est. 1RM'}</th></tr>${sess.slice(-8).reverse().map(x=>`<tr><td>${short(x.date)}</td><td>${x.top}</td><td>${Math.round(x.v)}</td></tr>`).join('')}</table>`}}
   h+=`</div>`+liftsWeekCard(td);
   const sections={body:()=>body,lifts:()=>names.length?h+recordsCard(names)+historyCard():`<div class="card"><p class="muted" style="margin:0">Log a workout to see your lifts here.</p></div>`,friends:()=>h2hCard()+boardCard()},sec=sections[S.psec]?S.psec:(names.length?'lifts':'body');
-  return `<div class="seg" role="tablist">${[['body','Body'],['lifts','Lifts'],['friends','Friends']].map(([v,l])=>`<button role="tab" aria-selected="${v===sec}" class="${v===sec?'on':''}" data-act="psec" data-v="${v}">${l}</button>`).join('')}</div>`+sections[sec]();
+  return `<div class="seg night" role="tablist">${[['body','Body'],['lifts','Lifts'],['friends','Friends']].map(([v,l])=>`<button role="tab" aria-selected="${v===sec}" class="${v===sec?'on':''}" data-act="psec" data-v="${v}">${l}</button>`).join('')}</div>`+sections[sec]();
 }
 // Reps at the working weight, each session: the chart is total reps at that session's top weight, one line per weight,
 // so the line starts over when the weight goes up. The table lists every set at that weight. Off days are marked.
 function repsView(name){
   let ss=liftSessions(name);if(ss.some(x=>x.W>0))ss=ss.filter(x=>x.W>0);
   const tot=x=>x.reps.reduce((a,b)=>a+b,0),segs=[];
-  ss.forEach((x,i)=>{const last=segs[segs.length-1];if(last&&last.W===x.W)last.pts.push([i,tot(x)]);else segs.push({W:x.W,pts:[[i,tot(x)]]})});
-  let h=chart(segs.map(g=>({pts:g.pts,color:'var(--accent)',label:g.W+' lbs'})),{span:6,xl:ss.length>1?[short(ss[0].date),short(ss[ss.length-1].date)]:null});
+  ss.forEach((x,i)=>{const last=segs[segs.length-1],pt=[i,tot(x),`${short(x.date)} · ${x.W} × ${x.reps.join(', ')}`];if(last&&last.W===x.W)last.pts.push(pt);else segs.push({W:x.W,pts:[pt]})});
+  let h=chart(segs.map(g=>({pts:g.pts,color:'var(--accent)',label:g.W+' lbs'})),{span:6,last:true,xl:ss.length>1?[short(ss[0].date),short(ss[ss.length-1].date)]:null});
   h+=`<div class="muted">Total reps at your working weight. A new line starts when the weight goes up.</div>`;
   h+=`<table class="simple" style="margin-top:6px"><tr><th>Date</th><th>Weight</th><th>Reps</th></tr>${ss.slice(-8).reverse().map(x=>`<tr><td>${short(x.date)}${x.skip?' <span class="muted">(off)</span>':''}</td><td>${x.W}</td><td>${x.reps.join(' · ')}</td></tr>`).join('')}</table>`;
   return h;
@@ -295,7 +295,7 @@ function photosCard(){
   const pose=POSES.some(p=>p[0]===S.pose)?S.pose:'front',mine=(S.photos||[]).filter(p=>p.pose===pose&&p.url),first=mine[0],last=mine[mine.length-1];
   const shot=(p,label)=>`<figure><img src="${esc(p.url)}" alt="${label} ${pose} photo, ${short(p.date)}" loading="lazy"><figcaption>${label} · ${short(p.date)}</figcaption></figure>`;
   const add=label=>`<label class="btn" for="photofile">${label}</label><input type="file" id="photofile" accept="image/*" hidden>`,note=S.photoMsg?`<div class="${S.photoMsg.endsWith('…')?'muted':'err'}" style="margin-top:6px">${esc(S.photoMsg)}</div>`:'';
-  if(S.photos&&!S.photos.length&&!S.photoErr)return `<div class="card"><div class="row between"><div><b>Progress photos</b><div class="muted">Only you can see them.</div></div>${add('Add photo')}</div>${note}</div>`;
+  if(S.photos&&!S.photos.length&&!S.photoErr)return `<div class="card"><div class="row between"><div><h2 style="margin:0 0 4px">Progress photos</h2><div class="muted">Only you can see them.</div></div>${add('Add photo')}</div>${note}</div>`;
   let h=`<div class="card">${titled('photos','Photos','Only you can see these. Use the same spot and the same light, stand relaxed, and take them every 2 weeks.')}
     <div class="seg" style="margin-top:10px">${POSES.map(([v,l])=>`<button class="${v===pose?'on':''}" data-act="pose" data-v="${v}">${l}</button>`).join('')}</div>`;
   if(S.photos==null)h+=`<div class="muted">Loading…</div>`;
@@ -340,7 +340,7 @@ function muscleWork(end){
 // About 10–20 fractional sets a week is the working range for a muscle you want to grow. Growth still happens from
 // about 4 sets, so only focus muscles are flagged under 10; the rest are flagged only when they get almost nothing.
 const SETS_LO=10,SETS_HI=20,SETS_MIN=4;
-const setsNote=(v,f)=>v>SETS_HI?['warn',' · a lot']:v<(f?SETS_LO:SETS_MIN)?['warn',' · low']:v<SETS_LO?['muted','']:['good',''];
+const setsNote=(v,f)=>v>SETS_HI?[f?'warn':'muted',' · a lot']:v<(f?SETS_LO:SETS_MIN)?[f?'warn':'muted',' · low']:v<SETS_LO?['muted','']:['',''];
 const focusList=()=>Array.isArray(cfg().focus)?cfg().focus.filter(k=>MUS_NAME[k]):[];
 const mainLiftOf=k=>n=>{const mm=musFor(n);return !!mm&&mm.p.includes(k)};
 function musclesCard(td){
@@ -349,26 +349,28 @@ function musclesCard(td){
   const keys=Object.keys(MUS_NAME).filter(k=>sets[k]||inPlan.has(k)||focus.includes(k));
   if(!keys.length)return '';
   keys.sort((a,b)=>focus.includes(b)-focus.includes(a)||(sets[b]||0)-(sets[a]||0));
+  // The list starts with the focus muscles (or the 6 with the most sets); the rest are one tap away.
+  const shown=S.musAll?keys:keys.filter((k,i)=>focus.length?focus.includes(k):i<6);
   const lv={};for(const k of keys){const v=sets[k]||0;lv[k]=v>=SETS_LO?3:v>=SETS_LO/2?2:v>0?1:0}
   const row=k=>{const v=r1(sets[k]||0),f=focus.includes(k),g=f?strengthGain(td,mainLiftOf(k)):null;
-    return `<li><button class="link star ${f?'on':''}" data-act="focus" data-k="${k}" aria-pressed="${f}" aria-label="${f?'Remove':'Make'} ${MUS_NAME[k]} a focus">${f?'★':'☆'}</button><span class="grow">${MUS_NAME[k]}${g!=null?` <span class="muted">· lifts ${g>=0?'+':''}${g}%</span>`:''}</span><span class="${setsNote(v,f)[0]}">${v} ${v===1?'set':'sets'}${setsNote(v,f)[1]}</span></li>`};
+    return `<li class="meter" style="--w:${Math.min(100,v/SETS_HI*100).toFixed(0)}%"><button class="link star ${f?'on':''}" data-act="focus" data-k="${k}" aria-pressed="${f}" aria-label="${f?'Remove':'Make'} ${MUS_NAME[k]} a focus">${ico('star')}</button><span class="grow">${MUS_NAME[k]}${g!=null?` <span class="muted">· lifts ${g>=0?'+':''}${g}%</span>`:''}</span><span class="${setsNote(v,f)[0]}">${v} ${v===1?'set':'sets'}${setsNote(v,f)[1]}</span></li>`};
   const low=focus.filter(k=>(sets[k]||0)<SETS_LO).map(k=>MUS_NAME[k]);
   // Tap a muscle on the figure to see what trained it this week and what in your plan is meant to.
   const sel=MUS_NAME[S.mus]?S.mus:null;let detail='';
   if(sel){const did=Object.entries(by[sel]||{}).sort((x,y)=>y[1]-x[1]),plan=[...new Set(Object.values(PROG().days).flatMap(d=>d.ex.map(e=>e.n)).filter(mainLiftOf(sel)))],f=focus.includes(sel);
-    detail=`<div class="banner" style="margin:8px 0"><div class="row between"><b>${MUS_NAME[sel]} · ${r1(sets[sel]||0)} sets</b><button class="small" data-act="focus" data-k="${sel}">${f?'★ Focus':'☆ Make it a focus'}</button></div>
+    detail=`<div class="banner"><div class="row between"><b>${MUS_NAME[sel]} · ${r1(sets[sel]||0)} sets</b><button class="small" data-act="focus" data-k="${sel}">${f?'In focus':'Make it a focus'}</button></div>
       <div class="muted" style="margin-top:4px">${did.length?'This week: '+did.map(([n,v])=>`${esc(n)} (${r1(v)})`).join(', '):'Nothing trained it in the last 7 days.'}</div>
       <div class="muted">${plan.length?'In your plan: '+plan.map(esc).join(', '):'Nothing in your plan targets it directly.'}</div></div>`}
-  return `<div class="card">${titled('sets','Sets per muscle',`Hard sets in the last 7 days. Aim for about ${SETS_LO}–${SETS_HI} a week for your focus muscles (★). They start from the goals you gave at setup, and you can tap a star to change them. Other muscles keep growing on less. Brighter means more sets. Tap a muscle to see what trained it.`)}
-    <div style="text-align:center;margin:10px 0 4px">${bodySVG(lv,'mfig-xl',{tap:true,sel})}</div>${sel?detail:''}<ul class="mlist">${keys.map(row).join('')}</ul>
-    ${low.length?`<p class="warn" style="margin:8px 0 0">${andList(low.map((x,i)=>i?x.toLowerCase():x))} under ${SETS_LO} sets. Add a few in Plan.</p>`:''}</div>`;
+  return `<section class="stage night mstage">${titled('sets','Sets per muscle',`Hard sets in the last 7 days. Aim for about ${SETS_LO}–${SETS_HI} a week for your focus muscles (the filled stars). They start from the goals you gave at setup, and you can tap a star to change them. Other muscles keep growing on less. Brighter means more sets. Tap a muscle to see what trained it.`)}
+    ${bodySVG(lv,'mfig-xl',{tap:true,sel,night:true})}${sel?detail:''}</section><div class="card"><ul class="mlist">${shown.map(row).join('')}</ul>${shown.length<keys.length||S.musAll?`<button class="small" data-act="musall" style="margin-top:16px">${S.musAll?'Show fewer':`Show all ${keys.length} muscles`}</button>`:''}
+    ${low.length?`<p class="warn" style="margin:14px 0 0">${andList(low.map((x,i)=>i?x.toLowerCase():x))} under ${SETS_LO} sets. Add a few in Plan.</p>`:''}</div>`;
 }
 // Best set ever for each lift, newest record first.
 function recordsCard(names){
   const rows=names.map(n=>{const b=bestOf(liftHistory(n));return b&&{n,b}}).filter(Boolean).sort((x,y)=>y.b.date.localeCompare(x.b.date));
   if(!rows.length)return '';
   const wk=addDays(today(),-7),show=S.recAll?rows:rows.slice(0,6);
-  return `<div class="card"><h2>Records</h2><table class="simple"><tr><th>Lift</th><th>Best set</th><th>Date</th></tr>${show.map(({n,b})=>`<tr><td>${esc(n)}</td><td>${b.top}</td><td>${short(b.date)}${b.date>wk?' <span class="tag">new</span>':''}</td></tr>`).join('')}</table>
+  return `<div class="card"><h2>Records</h2><table class="simple"><tr><th>Lift</th><th>Best set</th><th>Date</th></tr>${show.map(({n,b})=>`<tr><td>${esc(n)}${b.date>wk?' <span class="tag new">new</span>':''}</td><td>${b.top}</td><td>${short(b.date)}</td></tr>`).join('')}</table>
     ${rows.length>6?`<button class="small" data-act="recall" style="margin-top:8px">${S.recAll?'Show fewer':`Show all ${rows.length}`}</button>`:''}</div>`;
 }
 // ---------- history ----------
@@ -378,8 +380,8 @@ function historyCard(){
   const now=today().slice(0,7),first=[...days].sort()[0].slice(0,7),m=S.hMonth&&S.hMonth>=first&&S.hMonth<=now?S.hMonth:now;
   const a=parseKey(m+'-01'),len=new Date(a.getFullYear(),a.getMonth()+1,0).getDate(),name=a.toLocaleDateString(undefined,{month:'long',year:'numeric'});
   const keys=Array.from({length:len},(_,i)=>m+'-'+pad(i+1)),n=keys.filter(k=>days.has(k)).length,sel=S.hDay&&S.hDay.startsWith(m)&&days.has(S.hDay)?S.hDay:null;
-  const nav=(v,off)=>`<button class="small" data-act="hmonth" data-m="${m}" data-v="${v}" ${off?'disabled':''} aria-label="${v<0?'Previous':'Next'} month">${v<0?'◀':'▶'}</button>`;
-  let h=`<div class="card"><h2>History</h2><div class="row between" style="margin:10px 0 6px">${nav(-1,m<=first)}<div style="text-align:center"><b>${name}</b><div class="muted">${n} workout${n===1?'':'s'}</div></div>${nav(1,m>=now)}</div>
+  const nav=(v,off)=>`<button class="small icon" data-act="hmonth" data-m="${m}" data-v="${v}" ${off?'disabled':''} aria-label="${v<0?'Previous':'Next'} month">${ico(v<0?'prev':'next')}</button>`;
+  let h=`<div class="card"><h2>History</h2><div class="row between" style="margin:4px 0 14px">${nav(-1,m<=first)}<div style="text-align:center"><b class="calname">${name}</b><div class="muted">${n} workout${n===1?'':'s'}</div></div>${nav(1,m>=now)}</div>
     <div class="cal">${DAYNAMES.map(d=>`<i aria-hidden="true">${d[0]}</i>`).join('')}${'<span></span>'.repeat(a.getDay())}${keys.map((k,i)=>days.has(k)
       ?`<button class="${k===sel?'sel':''}" data-act="hday" data-d="${k}" aria-pressed="${k===sel}" aria-label="${nice(k)}, ${esc(sessionsOn(k).map(([,w])=>w.title||titleOf(w.prog)).join(' and '))}">${i+1}</button>`
       :`<span class="${k===today()?'now':''}">${i+1}</span>`).join('')}</div>`;
@@ -488,7 +490,7 @@ function viewIntake(redo){
     <p class="muted" style="margin:0 0 6px">${redo?'Optional. Fill these in to ask for a new custom program.':'Optional. You’ll start on a standard program right away. These answers go to the app’s admin so a program can be written just for you. Only these answers are shared, never your logs. You can also send them later from Plan.'}</p>
     ${customFields()}
     <div class="err" id="in_err"></div>
-    <div class="row wrap" style="margin-top:10px"><button class="primary" data-act="intake">${redo?'Rebuild my plan':'Build my plan'}</button>${redo?'<button data-act="redox">Cancel</button>':''}</div></div>`;
+    <div class="row wrap" style="margin-top:10px"><button class="primary big" data-act="intake">${redo?'Rebuild my plan':'Build my plan'}</button>${redo?'<button data-act="redox">Cancel</button>':''}</div></div>`;
 }
 function submitIntake(){
   const g=id=>{const el=$('#'+id);return el?el.value:''};
@@ -511,14 +513,14 @@ function submitIntake(){
 }
 function viewProgramEditor(){
   const P=PROG(),keys=P.order.filter(k=>P.days[k]),opts=[...keys.map(k=>[k,P.days[k].t]),['rest','Rest']];
-  let h=`<div class="card cq"><h2>Weekly split</h2><table class="simple">${DAYNAMES.map((dn,i)=>{const cur=P.days[P.sched[i]]?P.sched[i]:'rest';return `<tr class="${i===parseKey(today()).getDay()?'tdy':''}"><td>${dn}</td><td><select data-sched="${i}" aria-label="${dn}">${opts.map(([v,l])=>`<option value="${esc(v)}" ${cur===v?'selected':''}>${esc(l)}</option>`).join('')}</select></td></tr>`}).join('')}</table></div>`;
-  h+=`<div class="card"><h2>Your program</h2><div class="muted">Tap a day to edit. Logged workouts don’t change.</div>`;
+  let h=`<div class="card"><h2>Weekly split</h2><table class="simple sched">${DAYNAMES.map((dn,i)=>{const cur=P.days[P.sched[i]]?P.sched[i]:'rest';return `<tr class="${i===parseKey(today()).getDay()?'tdy':''}"><td>${dn}</td><td><select data-sched="${i}" aria-label="${dn}">${opts.map(([v,l])=>`<option value="${esc(v)}" ${cur===v?'selected':''}>${esc(l)}</option>`).join('')}</select></td></tr>`}).join('')}</table></div>`;
+  h+=`<div class="card"><h2>Your program</h2><div class="muted" style="margin-bottom:12px">Tap a day to edit. Logged workouts don’t change.</div>`;
   for(const k of keys){const d=P.days[k];
     h+=`<details class="pday" ${S.openDay===k?'open':''}><summary><b>${esc(d.t)}</b><span class="muted">${d.ex.length} exercise${d.ex.length===1?'':'s'}</span></summary>
       <label class="f" style="margin-top:8px">Day name<input data-pd="${esc(k)}" data-pf="t" value="${esc(d.t)}"></label>
       <ul class="list pex">${d.ex.map((e,i)=>`<li><div class="grow"><input data-pd="${esc(k)}" data-pe="${i}" data-pf="n" value="${esc(e.n)}" aria-label="Exercise name">
-        <div class="pnums"><label class="f">Sets<input type="number" inputmode="numeric" data-pd="${esc(k)}" data-pe="${i}" data-pf="s" value="${esc(e.s)}"></label><label class="f">Reps<input data-pd="${esc(k)}" data-pe="${i}" data-pf="r" value="${esc(e.r)}"></label><label class="f">Rest (sec)<input type="number" inputmode="numeric" data-pd="${esc(k)}" data-pe="${i}" data-pf="rest" value="${esc(e.rest)}"></label><label class="f">Jump (lbs)<input type="number" inputmode="decimal" step="2.5" data-pd="${esc(k)}" data-pe="${i}" data-pf="inc" value="${esc(e.inc??'')}" placeholder="${jumpFor(e)}"></label></div></div>
-        <div class="pbtns"><button class="small" data-act="pexmv" data-k="${esc(k)}" data-i="${i}" data-v="-1" ${i?'':'disabled'} aria-label="Move up">↑</button><button class="small" data-act="pexmv" data-k="${esc(k)}" data-i="${i}" data-v="1" ${i<d.ex.length-1?'':'disabled'} aria-label="Move down">↓</button><button class="small qx" data-act="pexdel" data-k="${esc(k)}" data-i="${i}" aria-label="Remove">✕</button></div></li>`).join('')}</ul>
+        <div class="pnums"><label class="f">Sets<input type="number" inputmode="numeric" data-pd="${esc(k)}" data-pe="${i}" data-pf="s" value="${esc(e.s)}"></label><label class="f">Reps<input data-pd="${esc(k)}" data-pe="${i}" data-pf="r" value="${esc(e.r)}"></label><label class="f">Rest (sec)<input type="number" inputmode="numeric" data-pd="${esc(k)}" data-pe="${i}" data-pf="rest" value="${esc(e.rest)}"></label><label class="f">Jump<input type="number" inputmode="decimal" step="2.5" data-pd="${esc(k)}" data-pe="${i}" data-pf="inc" value="${esc(e.inc??'')}" placeholder="${jumpFor(e)}"></label></div></div>
+        <div class="pbtns"><button class="small" data-act="pexmv" data-k="${esc(k)}" data-i="${i}" data-v="-1" ${i?'':'disabled'} aria-label="Move up">${ico('up')}</button><button class="small" data-act="pexmv" data-k="${esc(k)}" data-i="${i}" data-v="1" ${i<d.ex.length-1?'':'disabled'} aria-label="Move down">${ico('down')}</button><button class="small qx" data-act="pexdel" data-k="${esc(k)}" data-i="${i}" aria-label="Remove">${ico('x')}</button></div></li>`).join('')}</ul>
       <div class="row wrap" style="margin-top:8px"><button class="small" data-act="pexadd" data-k="${esc(k)}">+ Exercise</button><button class="small" data-act="pdaydel" data-k="${esc(k)}">${S.delDay===k?'Tap again to remove this day':'Remove day'}</button></div></details>`}
   h+=`<div class="row wrap" style="margin-top:10px"><button class="small" data-act="pdayadd">+ Add a day</button><button class="small" data-act="redo">Rebuild from questions</button><button class="small" data-act="ask">Ask for a custom program</button></div></div>`;
   return h;

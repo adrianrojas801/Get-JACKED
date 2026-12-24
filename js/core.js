@@ -10,8 +10,9 @@ const keyOf=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseKey=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
 const addDays=(k,n)=>{const d=parseKey(k);d.setDate(d.getDate()+n);return keyOf(d)};
 const today=()=>keyOf(new Date());
-const nice=k=>parseKey(k).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
-const short=k=>parseKey(k).toLocaleDateString(undefined,{month:'numeric',day:'numeric'});
+// One formatter each, made once: toLocaleDateString() sets a new one up every time, which adds up over a long chart.
+const NICE=new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric'}),SHORT=new Intl.DateTimeFormat(undefined,{month:'numeric',day:'numeric'});
+const nice=k=>NICE.format(parseKey(k)),short=k=>SHORT.format(parseKey(k));
 const clone=x=>JSON.parse(JSON.stringify(x));
 // Same data, whatever order the keys are in (the database sorts them) and with a missing key equal to null.
 function same(a,b){
@@ -35,6 +36,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 // ---------- shared card pieces ----------
 // Advice always looks the same wherever it shows up: a "Coach" label, a title, then the advice and its buttons.
+// Thin-line icons, all on a 24 grid. A button that only shows one needs an aria-label.
+const ICON={prev:'M14.5 5 7.5 12l7 7',next:'M9.5 5l7 7-7 7',up:'M12 19V5M6 11l6-6 6 6',down:'M12 5v14M6 13l6 6 6-6',x:'M6 6l12 12M18 6 6 18',check:'M5 12.5l4.5 4.5L19 7.5',minus:'M5 12h14',plus:'M12 5v14M5 12h14',
+  cam:'M4 8h3l2-2.5h6L17 8h3v11H4zM12 10a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 0 0 0-6.8z',order:'M8 4v16M8 4 4.5 7.5M8 4l3.5 3.5M16 20V4M16 20l-3.5-3.5M16 20l3.5-3.5',grip:'M4 9h16M4 15h16',star:'M12 3.8l2.5 5.3 5.7.8-4.1 4 1 5.8-5.1-2.8-5.1 2.8 1-5.8-4.1-4 5.7-.8z'};
+// "Push (chest priority)" on a stage: the name large, the part in brackets with the details under it.
+const stageName=t=>{const m=/^(.+?)\s*\((.+)\)\s*$/.exec(String(t));return m?[m[1],m[2].charAt(0).toUpperCase()+m[2].slice(1)]:[String(t),'']};
+const ico=k=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 const coachOpen=(title,attrs='')=>`<div class="card coach" ${attrs}><div class="eyebrow">Coach</div><h2>${title}</h2>`;
 // A card title with an (i) button. The explanation stays out of the way until it's tapped.
 function titled(id,title,text){const on=!!(S.info&&S.info[id]);return `<div class="row between"><h2 style="margin:0">${title}</h2><button class="ibtn ${on?'on':''}" data-act="info" data-id="${id}" aria-expanded="${on}" aria-label="About ${title}">i</button></div>${on?`<div class="muted infotext">${text}</div>`:''}`}
@@ -47,7 +54,7 @@ const presets=()=>Array.isArray(cfg().presets)?cfg().presets:(isLegacy()?DEFAULT
 
 // ---------- saving ----------
 const pending={};
-function setStatus(t){const el=$('#status');el.textContent=t;el.classList.toggle('off',/^(Not|Offline)/.test(t));el.classList.toggle('busy',/…$/.test(t))}
+function setStatus(t){const el=$('#status');el.textContent=t;el.classList.toggle('off',/^(Not|Offline)/.test(t));el.classList.toggle('busy',/…$/.test(t));el.classList.toggle('ok',/^Saved/.test(t))}
 function save(path,data,delay=0,patch=null){
   if(!S.db){setStatus('Not saving');return}
   const p=pending[path]||(pending[path]={});
@@ -198,8 +205,9 @@ function tradeDay(n,out,w,always){
 // Every question about a lift (last time, bests, stalls, records) looks through all the workouts. The index does that walk
 // once: the sessions of each lift, oldest first, the days trained, and the lift names. It's rebuilt when any workout
 // changes (putWorkout() clears it, and a synced change puts a new object in S.workouts), so a year of history stays quick.
-let WX={vals:[]};
+let WX={vals:[]},WXheld=false;
 function workoutIndex(){
+  if(WXheld&&WX.src===S.workouts)return WX;
   const vals=Object.values(S.workouts);
   if(vals.length===WX.vals.length&&WX.src===S.workouts&&vals.every((w,i)=>w===WX.vals[i]))return WX;
   const lifts=new Map(),names=new Map(),days=new Set();
@@ -212,6 +220,9 @@ function workoutIndex(){
   }
   return WX={vals,src:S.workouts,list,lifts,days,names:[...names.values()].sort()};
 }
+// Drawing a screen asks hundreds of questions and changes no workout, so render() has the index checked once, not each time.
+// putWorkout() still clears it.
+function holdIndex(draw){workoutIndex();WXheld=true;try{return draw()}finally{WXheld=false}}
 // The sessions that have this lift, oldest first: [{id, w, ex: [the entries for it]}].
 const sessionsOf=name=>workoutIndex().lifts.get(liftKey(name))||[];
 

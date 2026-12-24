@@ -31,12 +31,10 @@ function weekStrip(k){
     const st=tr.has(x)?'done':plan&&x>=from?(x<td?'miss':'plan'):'rest';
     return `<div class="wd ${st}${x===td?' now':''}" title="${n}: ${({done:'done',miss:'missed',plan:'planned',rest:'rest'})[st]}"><span>${n[0]}</span><i>${st==='done'?'✓':''}</i></div>`}).join('')+`</div>`;
 }
-function ring(v,t,label,unit=''){
-  const C=2*Math.PI*26,pct=Math.max(0,Math.min(1,t?v/t:0));
-  return `<div class="ring ${t&&v>=t?'done':''}"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" class="trk"/><circle cx="32" cy="32" r="26" class="arc" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C*(1-pct)).toFixed(1)}" transform="rotate(-90 32 32)"/></svg><b>${fmt(v)}</b><span>${label}</span><small>of ${fmt(t)}${unit}</small></div>`;
-}
+// One of the day's numbers against its target: the number large, and a line that fills under it.
+const gauge=(v,t,label,unit='')=>`<div class="gauge ${t&&v>=t?'done':''}"><span>${label}</span><b>${fmt(v)}</b><small>of ${fmt(t)}${unit}</small><i aria-hidden="true"><u style="width:${Math.max(0,Math.min(100,t?v/t*100:0)).toFixed(1)}%"></u></i></div>`;
 const STEP_GOAL=8000;
-function hero(d,t){const tot=foodTotals(d);return `<div class="card" id="hero"><div class="rings">${ring(tot.c,t.cal,'Calories')}${ring(tot.p,t.pro,'Protein',' g')}${ring(num(d.steps)||0,STEP_GOAL,'Steps')}</div></div>`}
+function hero(d,t){const tot=foodTotals(d);return `<div class="card" id="hero"><div class="gauges">${gauge(tot.c,t.cal,'Calories')}${gauge(tot.p,t.pro,'Protein',' g')}${gauge(num(d.steps)||0,STEP_GOAL,'Steps')}</div></div>`}
 
 // ---------- board (weekly totals shared with everyone on the app) ----------
 // Only these totals leave your private data. Turn it off under Account.
@@ -85,7 +83,7 @@ function buddyLine(){
 function teamGoal(rows,past){
   const team=rows.filter(r=>r.planned>0);if(team.length<2)return '';
   const hit=team.every(r=>r.workouts>=r.planned),left=team.reduce((a,r)=>a+Math.max(0,r.planned-r.workouts),0);
-  return `<div class="banner" style="margin:0 0 10px"><b>Team goal: everyone finishes their planned workouts</b><div>${team.map(r=>`${esc(r.name)} ${r.workouts}/${r.planned}${r.workouts>=r.planned?' ✓':''}`).join(' · ')}</div>
+  return `<div class="banner"><b>Team goal: everyone finishes their planned workouts</b><div>${team.map(r=>`${esc(r.name)} ${r.workouts}/${r.planned}${r.workouts>=r.planned?' ✓':''}`).join(' · ')}</div>
     <div class="${hit?'good':past?'warn':'muted'}">${hit?'Hit ✓':past?'Missed last week.':`${left} workout${left===1?'':'s'} to go.`}</div></div>`;
 }
 // ---------- head to head ----------
@@ -109,12 +107,12 @@ function h2hCard(){
   const sc=weekScore(now),order=now.slice().sort((a,b)=>sc.pts[b.user_id]-sc.pts[a.user_id]),who=u=>u===ME.user.id?'You':esc(name[u]);
   const wins={};let ties=0,weeks=0;
   for(const [wk,rows] of Object.entries(byWeek)){if(wk>=ws||rows.length<2)continue;weeks++;const w=weekScore(rows).winner;if(w)wins[w]=(wins[w]||0)+1;else ties++}
-  return `<div class="card">${titled('h2h','Head to head','One point for each line you’re clearly ahead on this week. Workouts counts the share of your own plan you’ve done, so different plans are fair. A tie gives nobody the point.')}<div class="h2h" style="margin-top:10px">${order.map(r=>`<div class="${sc.winner===r.user_id?'lead':''}"><b>${sc.pts[r.user_id]}</b><span>${who(r.user_id)}</span></div>`).join('')}</div>
+  return `<section class="stage night">${titled('h2h','Head to head','One point for each line you’re clearly ahead on this week. Workouts counts the share of your own plan you’ve done, so different plans are fair. A tie gives nobody the point.')}<div class="h2h">${order.map(r=>`<div class="${sc.winner===r.user_id?'lead':''}"><b>${sc.pts[r.user_id]}</b><span>${who(r.user_id)}</span></div>`).join('')}</div>
     <table class="simple board"><tr><td style="border:none"></td>${order.map(r=>`<th>${who(r.user_id)}</th>`).join('')}</tr>${sc.cats.map((c,i)=>`<tr><td>${c.label}</td>${order.map(r=>`<td>${c.lead===r.user_id?'<b class="good">':''}${H2H[i][2](r)}${c.lead===r.user_id?'</b>':''}</td>`).join('')}</tr>`).join('')}</table>
-    ${weeks?`<div class="banner" style="margin:10px 0 0"><b>Season · ${weeks} week${weeks>1?'s':''}</b><div>${order.map(r=>`${who(r.user_id)} ${wins[r.user_id]||0}`).join(' · ')}${ties?` · ${ties} tied`:''}</div></div>`:'<div class="muted" style="margin-top:6px">Season score starts after a full week.</div>'}</div>`;
+    ${weeks?`<div class="season"><b>Season · ${weeks} week${weeks>1?'s':''}</b><div>${order.map(r=>`${who(r.user_id)} ${wins[r.user_id]||0}`).join(' · ')}${ties?` · ${ties} tied`:''}</div></div>`:'<div class="muted" style="margin-top:10px">Season score starts after a full week.</div>'}</section>`;
 }
 function boardCard(){
-  const head=`<div class="card">${titled('board','The board','Strength is the average change in your best sets over the last 4 weeks. Only these totals and the name of your latest session are shared. You can turn sharing off under your account.')}<div style="height:10px"></div>`;
+  const head=`<div class="card">${titled('board','The board','Strength is the average change in your best sets over the last 4 weeks. Only these totals and the name of your latest session are shared. You can turn sharing off under your account.')}<div style="height:14px"></div>`;
   if(!sharing())return head+`<p class="muted" style="margin:0">You’re not on the board. Turn on sharing under your account (top right) to compare weekly totals with your friends.</p></div>`;
   const pals=buddyLine();
   boardRows();
@@ -126,7 +124,7 @@ function boardCard(){
   const rows=S.board.filter(r=>r.week===wk).sort((a,b)=>b.workouts-a.workouts||b.protein_days-a.protein_days||b.steps-a.steps);
   const top=f=>Math.max(0,...rows.map(f)),cols=[['Workouts',r=>r.workouts,v=>v],['Protein days',r=>r.protein_days,v=>v],['Avg steps',r=>r.steps,v=>v?fmt(v):'–'],['Strength',r=>r.strength==null?-999:+r.strength,v=>v===-999?'–':(v>=0?'+':'')+v+'%']];
   const cell=([,f,show],r)=>{const v=f(r),lead=rows.length>1&&v>0&&v===top(f);return `<td>${lead?'<b class="good">':''}${show(v)}${lead?'</b>':''}</td>`};
-  return head+`<div class="row" style="margin-bottom:8px"><button class="small ${wk===ws?'primary':''}" data-act="boardwk" data-v="this">This week</button><button class="small ${wk===ws?'':'primary'}" data-act="boardwk" data-v="last">Last week</button></div>
+  return head+`<div class="seg" style="margin:0 0 14px"><button class="${wk===ws?'on':''}" aria-pressed="${wk===ws}" data-act="boardwk" data-v="this">This week</button><button class="${wk===ws?'':'on'}" aria-pressed="${wk!==ws}" data-act="boardwk" data-v="last">Last week</button></div>
     ${pals}${teamGoal(rows,wk!==ws)}${rows.length?`<table class="simple board"><tr><td style="border:none"></td>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr>${rows.map(r=>`<tr class="${r.user_id===ME.user.id?'me':''}"><td>${esc(r.name)}</td>${cols.map(c=>cell(c,r)).join('')}</tr>`).join('')}</table>`:'<p class="muted">Nobody logged anything that week.</p>'}</div>`;
 }
 
@@ -140,23 +138,43 @@ const undoSettings=(before,what)=>toast(`Removed ${what}`,()=>putSettings(before
 const undoWorkout=(before,what)=>toast(`Removed ${what}`,()=>putWorkout(before));
 
 // ---------- charts ----------
-function chart(series,{h=150,goal=null,xl=null,yf=v=>Math.round(v),span=0}={}){
+// Lines are ink, the grid is a hairline at round numbers, and only the last point carries its value. A point can bring its
+// own words as a third entry ([x, y, '12/10 · 168.2']): drag along the chart to read them (scrub(), below).
+function niceStep(range,n=3){const raw=range/n,e=10**Math.floor(Math.log10(raw)),f=raw/e;return (f<=1?1:f<=2?2:f<=2.5&&e>1?2.5:f<=5?5:10)*e}
+function chart(series,{h=170,goal=null,xl=null,yf=v=>Math.round(v),span=0,last=false}={}){
   const all=series.flatMap(s=>s.pts);if(all.length<2)return '<p class="muted">Log a few more entries to see a chart.</p>';
   const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);if(goal!=null)ys.push(goal);
   let x0=Math.min(...xs),x1=Math.max(...xs);if(x1===x0)x1=x0+1;
   let y0=Math.min(...ys),y1=Math.max(...ys);if(y1-y0<span){const m=(y0+y1)/2;y0=m-span/2;y1=m+span/2}
-  const py=(y1-y0)*0.12||1;y0-=py;y1+=py;
-  const W=320,H=h,L=36,R=8,Tp=8,B=xl?18:8;
+  const py=(y1-y0)*0.14||1;y0-=py;y1+=py;
+  const W=350,H=h,L=30,R=last?14+7.6*Math.max(...series.filter(s=>!s.dots&&s.pts.length).map(s=>String(yf(s.pts[s.pts.length-1][1])).length)):6,Tp=16,B=xl?22:8;
   const X=x=>(L+(x-x0)/(x1-x0)*(W-L-R)).toFixed(1),Y=y=>(Tp+(1-(y-y0)/(y1-y0))*(H-Tp-B)).toFixed(1);
-  let g='';
-  for(let i=0;i<=3;i++){const v=y0+(y1-y0)*i/3;g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-5}" y="${+Y(v)+4}" text-anchor="end" font-size="10" fill="var(--muted)">${yf(v)}</text>`}
-  if(goal!=null)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(goal)}" y2="${Y(goal)}" stroke="var(--good)" stroke-dasharray="4 3"/><text x="${W-R}" y="${+Y(goal)-3}" text-anchor="end" font-size="10" fill="var(--good)">goal ${goal}</text>`;
+  const txt=(x,y,t,o='')=>`<text x="${x}" y="${y}" ${o}>${t}</text>`;
+  let g='';const st=niceStep(y1-y0);
+  for(let v=Math.ceil(y0/st)*st;v<=y1+1e-9;v+=st)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/>`+txt(0,+Y(v)+4,+v.toFixed(2));
+  if(goal!=null)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(goal)}" y2="${Y(goal)}" stroke="var(--good)" stroke-dasharray="2 4"/>`+txt(W-R,+Y(goal)-5,'goal '+goal,'text-anchor="end" style="fill:var(--good)"');
+  let end=null;const tips=[];
   for(const s of series){
-    if(!s.pts.length)continue;
-    if(s.dots)g+=s.pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="2.6" fill="${s.color}" opacity=".55"/>`).join('');
-    else g+=`<polyline fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round" points="${s.pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>`+(s.pts.length<15?s.pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3" fill="${s.color}"/>`).join(''):'');
-    if(s.label)g+=`<text x="${+X(s.pts[0][0])+(s.pts[0][0]===x1?-4:4)}" y="${Math.max(10,+Y(s.pts[0][1])-7)}" text-anchor="${s.pts[0][0]===x1?'end':'start'}" font-size="10" fill="var(--muted)">${esc(s.label)}</text>`;
+    const q=s.pts;if(!q.length)continue;
+    if(s.dots)g+=q.map(p=>`<circle class="dot" cx="${X(p[0])}" cy="${Y(p[1])}" r="1.9" fill="${s.color}" opacity=".7"/>`).join('');
+    else{g+=`<polyline fill="none" stroke="${s.color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" points="${q.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>`+(q.length===1?`<circle cx="${X(q[0][0])}" cy="${Y(q[0][1])}" r="2.4" fill="${s.color}"/>`:'');
+      const z=q[q.length-1];if(!end||z[0]>=end[0])end=z}
+    // A line's name sits on the side its line moves away from, so the two don't cross.
+    if(s.label){const p0=q[0],up=q[1]&&q[1][1]>p0[1],atEnd=p0[0]===x1&&x1>x0;g+=txt(+X(p0[0])+(atEnd?0:2),Math.max(10,+Y(p0[1])+(up?16:-9)),esc(s.label),atEnd?'text-anchor="end"':'')}
+    for(const p of q)if(p[2])tips.push([+X(p[0]),+Y(p[1]),p[2]]);
   }
-  if(xl)g+=`<text x="${L}" y="${H-4}" font-size="10" fill="var(--muted)">${esc(xl[0])}</text><text x="${W-R}" y="${H-4}" text-anchor="end" font-size="10" fill="var(--muted)">${esc(xl[1])}</text>`;
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="chart">${g}</svg>`;
+  if(end&&last)g+=`<circle cx="${X(end[0])}" cy="${Y(end[1])}" r="4.5" fill="var(--text)" stroke="var(--bg)" stroke-width="2"/>`+txt(+X(end[0])+9,+Y(end[1])+4.5,yf(end[1]),'class="now"');
+  if(xl)g+=txt(L,H-4,esc(xl[0]))+txt(W-R,H-4,esc(xl[1]),'text-anchor="end"');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="chart"${tips.length?` data-tips="${esc(JSON.stringify(tips))}"`:''}>${g}</svg>`;
 }
+// Touch or point at a chart to read the nearest entry; drag to move along it. Lifting the finger leaves it for a moment.
+function scrub(e){
+  const c=e.target.closest&&e.target.closest('svg.chart[data-tips]');if(!c||(e.type==='pointermove'&&e.pointerType==='touch'&&!e.pressure&&!e.buttons))return;
+  const r=c.getBoundingClientRect(),W=c.viewBox.baseVal.width,H=c.viewBox.baseVal.height,x=(e.clientX-r.left)/r.width*W;
+  const tips=c._tips||(c._tips=JSON.parse(c.dataset.tips)),t=tips.reduce((a,b)=>Math.abs(b[0]-x)<Math.abs(a[0]-x)?b:a);
+  let g=c.querySelector('.tip');if(!g){g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','tip');c.appendChild(g)}
+  g.innerHTML=`<rect x="0" y="0" width="${W}" height="13" fill="var(--bg)"/><line x1="${t[0]}" x2="${t[0]}" y1="16" y2="${H-20}" stroke="var(--text)"/><circle cx="${t[0]}" cy="${t[1]}" r="4.5" fill="var(--text)" stroke="var(--bg)" stroke-width="2"/><text class="now" x="${t[0]}" y="10" text-anchor="${t[0]<80?'start':t[0]>W-80?'end':'middle'}">${esc(t[2])}</text>`;
+  clearTimeout(c._t);if(e.pointerType==='touch')c._t=setTimeout(()=>g.remove(),2500);
+}
+document.addEventListener('pointerdown',scrub);document.addEventListener('pointermove',scrub);
+document.addEventListener('pointerout',e=>{if(e.pointerType!=='mouse')return;const c=e.target.closest&&e.target.closest('svg.chart');if(c&&!c.contains(e.relatedTarget)){const g=c.querySelector('.tip');if(g)g.remove()}});

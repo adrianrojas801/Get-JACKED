@@ -158,7 +158,7 @@ async def ready(page):
     await page.evaluate("navigator.serviceWorker.ready")
     ok = await until(page, "navigator.serviceWorker.controller", 8000)
     names = await page.evaluate("caches.keys().then(async k => (await (await caches.open(k[0])).keys()).map(r => new URL(r.url).pathname))")
-    return ok and "/js/app.js" in names and "/" in names and "/fonts/big-shoulders-display.woff2" in names
+    return ok and "/js/app.js" in names and "/" in names and "/fonts/jost.woff2" in names
 
 
 async def no_signal(browser, site):
@@ -166,12 +166,12 @@ async def no_signal(browser, site):
     check(await ready(page), "The app's files are saved on the phone the first time it opens")
     site.down = True; await page.evaluate("sessionStorage.setItem('mockoffline', '1'); writeCopy()")
     await page.reload(); await until(page, "S.loaded")
-    check(await page.locator("#hero .ring").count() == 3, "With no signal at all, the app opens with your data")
-    font = await page.evaluate('document.fonts.load("800 20px \\"Big Shoulders Display\\"").then(f => f.length)')
+    check(await page.locator("#hero .gauge").count() == 3, "With no signal at all, the app opens with your data")
+    font = await page.evaluate('document.fonts.load("300 20px Jost").then(f => f.length)')
     check(font == 1, "The heading font works offline")
     site.down = False; site.status = 503
     await page.reload(); await until(page, "S.loaded")
-    check(await page.locator("#hero .ring").count() == 3, "When the site answers with an error, the saved copy opens instead")
+    check(await page.locator("#hero .gauge").count() == 3, "When the site answers with an error, the saved copy opens instead")
     return page
 
 

@@ -132,7 +132,7 @@ async function applyPlan(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.loaded){checkPlan();if(S.tab==='account')loadReqs()}});
 function viewAccount(){
-  let h=`<div class="backrow"><button class="small" data-act="meback">← Back</button></div>`;
+  let h=`<div class="backrow"><button class="link withico" data-act="meback">${ico('prev')}Back</button></div>`;
   h+=viewRequests();
   h+=pendingCard();
   h+=accountUI()+remindersCard()+stepsCard();
@@ -143,14 +143,13 @@ function viewPlan(){
   if(S.redo)return viewIntake(true);
   if(S.ask)return viewAsk();
   const t=T(),c=cfg();
-  let h=suggestCard()+`<div class="card"><h2>Targets</h2><div class="grid2">
-    <label class="f">Calories / day<input type="number" inputmode="numeric" data-set="cal" value="${t.cal}"></label>
-    <label class="f">Protein (g) / day<input type="number" inputmode="numeric" data-set="pro" value="${t.pro}"></label>
-    <label class="f">Goal weight (lbs)<input type="number" inputmode="decimal" data-set="goal" value="${t.goal}"></label>
-    <label class="f" style="grid-column:1/3">Goal<select id="goalsel">${Object.entries(GOALS).map(([v,l])=>`<option value="${v}" ${goalOf()===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label></div>
-    <div class="muted" style="margin-top:6px">${esc(phaseLine())}. The goal sets the weekly advice; update your targets to match.</div>
-    
-    <ul class="plain muted" style="margin-top:8px">${goalNotes()}</ul></div>`;
+  let h=`<section class="stage night targets"><div class="row between"><h2>Targets</h2></div><div class="grid3 nums">
+    <label class="f">Calories<input type="number" inputmode="numeric" data-set="cal" value="${t.cal}"></label>
+    <label class="f">Protein (g)<input type="number" inputmode="numeric" data-set="pro" value="${t.pro}"></label>
+    <label class="f">Goal weight<input type="number" inputmode="decimal" data-set="goal" value="${t.goal}"></label>
+    </div><label class="f" style="margin-top:22px">Goal<select id="goalsel">${Object.entries(GOALS).map(([v,l])=>`<option value="${v}" ${goalOf()===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
+    <div class="muted" style="margin-top:14px">${esc(phaseLine())}. The goal sets the weekly advice; update your targets to match.</div>
+    <ul class="plain muted" style="margin-top:10px">${goalNotes()}</ul></section>`+suggestCard();
   h+=newPlanCard()+viewProgramEditor();
   // The training rules and food tips are reference material, so they stay folded away until asked for.
   h+=`<details class="card how" ${S.howOpen?'open':''}><summary><h2>How this works</h2><span class="muted">Training rules and food tips</span></summary>
@@ -183,17 +182,24 @@ function navBadges(){
   if(!el){el=document.createElement('span');el.className='navbadge';el.setAttribute('aria-hidden','true');b.appendChild(el)}
   el.textContent=n>9?'9+':String(n);b.setAttribute('aria-description',`${n} suggestion${n>1?'s':''} waiting`);
 }
+// The entrance. If the screen is drawn again while it's running, --el tells the animations how far along they are, so
+// they carry on instead of starting over.
+let enterAt=0;
+function enterMain(){const m=$('#app');enterAt=performance.now();m.style.setProperty('--el','0ms');m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');clearTimeout(m._et);m._et=setTimeout(()=>m.classList.remove('enter'),1400)}
 function render(){
-  {const td=today(),pg=wpFor(td);const hs=$('#hsub');if(hs)hs.textContent=parseKey(td).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})+' · '+titleOn(td,pg)}
+  {const td=today();const hs=$('#hsub');if(hs)hs.textContent=parseKey(td).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}
   S.needRender=false;
+  if(app.classList.contains('enter'))app.style.setProperty('--el',`-${Math.round(performance.now()-enterAt)}ms`);
   let h=S.note?`<div class="banner warn">${esc(S.note)}</div>`:'';
-  if(S.boot||(S.db&&!S.loaded&&!S.timedOut)){$('#app').innerHTML=h+`<div class="card" style="text-align:center;padding:28px 12px"><b>Loading your data…</b><div class="muted" style="margin-top:6px">Pulling your saved logs and workouts.</div></div>`;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));return}
+  if(S.boot||(S.db&&!S.loaded&&!S.timedOut)){document.body.classList.add('booting');$('#app').innerHTML=h+`<div class="boot night"><h1>Get Jacked</h1><div class="load"></div><div class="muted">Loading your data…</div></div>`;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));return}
+  // The first screen after loading fades in; the muscles on the stage come up last.
+  if(document.body.classList.contains('booting')){document.body.classList.remove('booting');enterMain()}
   ensureProgram();
   meBadge();
   if(needsIntake()&&S.tab!=='account'){document.body.classList.add('setup');$('#app').innerHTML=h+viewIntake(false);return}
   document.body.classList.remove('setup');
   if(S.flash)h+=`<div class="banner">${esc(S.flash)}</div>`;
-  h+=({today:viewToday,workout:viewWorkout,progress:viewProgress,plan:viewPlan,account:viewAccount}[S.tab]||viewToday)();
+  h+=holdIndex({today:viewToday,workout:viewWorkout,progress:viewProgress,plan:viewPlan,account:viewAccount}[S.tab]||viewToday);
   if(S.tab!=='today')S.sheet=null;
   const keep=S.sheet&&$('.sheet')?$('.sheet').scrollTop:0;
   if(S.sheet==='foods')h+=foodSheet();
@@ -209,7 +215,7 @@ function render(){
   if(S.sheet==='foods'&&S.fq)filterFoods();
   if(keep){const sh=$('.sheet');if(sh){sh.style.animation='none';sh.scrollTop=keep}}
   document.querySelectorAll('#nav button').forEach(b=>{const on=b.dataset.tab===S.tab;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
-  navBadges();
+  holdIndex(navBadges);
 }
 // The header greets the person by name once it's known. Until then (and when signed out) it says Get Jacked.
 // One greeting per app open, picked at random.
