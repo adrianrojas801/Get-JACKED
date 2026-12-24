@@ -74,12 +74,11 @@ function bestSet(e){
 // Once a lift has weighted sessions, bodyweight-only ones are left out so the numbers stay comparable.
 function liftHistory(name,upTo,excludeId){
   const out=[];
-  for(const [id,w] of Object.entries(S.workouts)){
-    if(!w||id===excludeId||(upTo&&w.date>upTo))continue;
-    let b=null;for(const e of w.ex||[])if(sameLift(e.n,name)){const x=bestSet(e);if(x&&(!b||x.v>b.v))b=x}
+  for(const {id,w,ex} of sessionsOf(name)){
+    if(id===excludeId||(upTo&&w.date>upTo))continue;
+    let b=null;for(const e of ex){const x=bestSet(e);if(x&&(!b||x.v>b.v))b=x}
     if(b)out.push(Object.assign({id,date:w.date,skip:isOff(w)||tiredIn(w,name)},b));
   }
-  out.sort((a,b)=>a.date.localeCompare(b.date));
   return out.some(x=>!x.bw)?out.filter(x=>!x.bw):out;
 }
 const bestOf=hist=>hist.reduce((m,x)=>!m||x.v>m.v?x:m,null);
@@ -88,13 +87,13 @@ const daysBetween=(a,b)=>Math.round((parseKey(b)-parseKey(a))/864e5);
 // order), the best set's e1rm v, and skip (an off day, or tired from earlier work).
 function liftSessions(name,upTo,excludeId){
   const out=[];
-  for(const [id,w] of Object.entries(S.workouts)){
-    if(!w||id===excludeId||(upTo&&w.date>upTo))continue;
-    const sets=[];for(const e of w.ex||[])if(sameLift(e.n,name))sets.push(...setsDone(e));if(!sets.length)continue;
+  for(const {id,w,ex} of sessionsOf(name)){
+    if(id===excludeId||(upTo&&w.date>upTo))continue;
+    const sets=ex.flatMap(setsDone);if(!sets.length)continue;
     const W=Math.max(...sets.map(s=>num(s.w)||0)),reps=sets.filter(s=>(num(s.w)||0)===W).map(s=>num(s.r));
-    out.push({id,date:w.date,up:w.updated||0,W,reps,v:Math.max(...sets.map(s=>num(s.w)>0?e1rm(num(s.w),num(s.r)):num(s.r))),skip:isOff(w)||tiredIn(w,name)});
+    out.push({id,date:w.date,W,reps,v:Math.max(...sets.map(s=>num(s.w)>0?e1rm(num(s.w),num(s.r)):num(s.r))),skip:isOff(w)||tiredIn(w,name)});
   }
-  return out.sort((a,b)=>a.date.localeCompare(b.date)||a.up-b.up);
+  return out;
 }
 // Progress, the double-progression way (adding reps and adding weight both count): a session moves the lift forward
 // when it uses more weight than the last session that moved it, or the same weight for more total reps over the same
@@ -117,8 +116,7 @@ function stallOf(name,upTo,excludeId){
   return {n:after.length,since:ref.date,w:ref.W,best:best.date};
 }
 // One entry per lift (names that differ only in capitals or spaces count once), spelled as most recently logged.
-const liftNames=()=>{const m=new Map();for(const w of Object.values(S.workouts).filter(Boolean).sort((a,b)=>b.date.localeCompare(a.date)))
-  for(const e of w.ex||[])if(setsDone(e).length&&!m.has(liftKey(e.n)))m.set(liftKey(e.n),e.n);return [...m.values()].sort()};
+const liftNames=()=>workoutIndex().names;
 const volumeOf=w=>(w.ex||[]).reduce((a,e)=>a+setsDone(e).reduce((x,s)=>x+(num(s.w)||0)*num(s.r),0),0);
 const trained=w=>!!w&&(w.ex||[]).some(e=>setsDone(e).length);
 

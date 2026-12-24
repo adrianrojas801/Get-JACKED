@@ -156,12 +156,14 @@ function getWorkout(date,prog){
   if(off.length)w.ssOff=[...new Set(off)];
   return w;
 }
-function putWorkout(w,delay=0){w.updated=Date.now();if(typeof markTired==='function')markTired(w);const id=wid(w.date,w.prog);S.workouts[id]=w;save('workouts/'+id,w,delay)}
+function putWorkout(w,delay=0){w.updated=Date.now();if(typeof markTired==='function')markTired(w);const id=wid(w.date,w.prog);S.workouts[id]=w;WX={vals:[]};save('workouts/'+id,w,delay)}
 function curWorkout(){return getWorkout(S.wd,S.wp)}
 // Exercise names match ignoring capitals, spaces, hyphens and other punctuation, plurals, "machine" and "DB" vs "dumbbell",
 // so "smith bent over row" shares history with "Smith bent-over row" and "pullups" with "Pull-up".
 const LIFT_WORD={db:'dumbbell',dbs:'dumbbell',machine:'',the:''};
-const liftKey=n=>String(n||'').toLowerCase().replace(/&/g,' and ').split(/[^a-z0-9]+/).filter(Boolean)
+const LIFT_KEYS=new Map();
+const liftKey=n=>{let k=LIFT_KEYS.get(n);if(k===undefined)LIFT_KEYS.set(n,k=makeLiftKey(n));return k};
+const makeLiftKey=n=>String(n||'').toLowerCase().replace(/&/g,' and ').split(/[^a-z0-9]+/).filter(Boolean)
   .map(w=>w in LIFT_WORD?LIFT_WORD[w]:w.length>2&&/[^s]s$/.test(w)?w.slice(0,-1):w).join('');
 const sameLift=(a,b)=>liftKey(a)===liftKey(b);
 // A typed name snaps to the spelling already in use (the program first, then the most recent logged workout).
@@ -190,6 +192,27 @@ function tradeDay(n,out,w,always){
   for(let d=addDays(w.date,1);d<=end;d=addDays(d,1)){const k=wpFor(d),i=ok(k);if(i>=0&&!S.workouts[wid(d,k)])return {date:d,prog:k,i,e:dayOf(k).ex[i]}}
   return null;
 }
+// ---------- workout index ----------
+// Every question about a lift (last time, bests, stalls, records) looks through all the workouts. The index does that walk
+// once: the sessions of each lift, oldest first, the days trained, and the lift names. It's rebuilt when any workout
+// changes (putWorkout() clears it, and a synced change puts a new object in S.workouts), so a year of history stays quick.
+let WX={vals:[]};
+function workoutIndex(){
+  const vals=Object.values(S.workouts);
+  if(vals.length===WX.vals.length&&WX.src===S.workouts&&vals.every((w,i)=>w===WX.vals[i]))return WX;
+  const lifts=new Map(),names=new Map(),days=new Set();
+  const list=Object.entries(S.workouts).filter(([,w])=>w&&w.date).sort((a,b)=>a[1].date.localeCompare(b[1].date)||(a[1].updated||0)-(b[1].updated||0));
+  for(const [id,w] of list){
+    if(trained(w))days.add(w.date);
+    for(const e of w.ex||[]){const k=liftKey(e.n);let l=lifts.get(k);if(!l)lifts.set(k,l=[]);
+      const last=l[l.length-1];if(last&&last.w===w)last.ex.push(e);else l.push({id,w,ex:[e]});
+      if(setsDone(e).length)names.set(k,e.n)}   // the most recent spelling wins
+  }
+  return WX={vals,src:S.workouts,list,lifts,days,names:[...names.values()].sort()};
+}
+// The sessions that have this lift, oldest first: [{id, w, ex: [the entries for it]}].
+const sessionsOf=name=>workoutIndex().lifts.get(liftKey(name))||[];
+
 // A session marked as an off day (lighter weights or fewer sets) on purpose. It is skipped when picking "last time"
 // and when looking for a stall, so a bad day doesn't pull the next targets down.
 const isOff=w=>!!w&&(w.off==='light'||w.off==='sets');
@@ -197,10 +220,9 @@ const isOff=w=>!!w&&(w.off==='light'||w.off==='sets');
 // (w.tired, set by markTired in workout.js). Skipped the same way as off days, for that lift only.
 const tiredIn=(w,name)=>!!(w&&w.tired&&w.tired[liftKey(name)]);
 function lastFor(name,date,excludeId){
-  const list=Object.entries(S.workouts).filter(([id,w])=>id!==excludeId&&w&&w.date<=date)
-    .sort((a,b)=>b[1].date.localeCompare(a[1].date)||(b[1].updated||0)-(a[1].updated||0));
+  const list=sessionsOf(name).filter(s=>s.id!==excludeId&&s.w.date<=date).reverse();
   // Normal sessions first; off days (and sessions where this lift was tired from earlier work) only when there's nothing else.
-  for(const normal of [true,false])for(const [,w] of list){if(normal&&(isOff(w)||tiredIn(w,name)))continue;
-    const e=(w.ex||[]).find(x=>sameLift(x.n,name));if(e){const sets=(e.sets||[]).filter(s=>s.d&&num(s.r));if(sets.length)return {date:w.date,sets};}}
+  for(const normal of [true,false])for(const {w,ex} of list){if(normal&&(isOff(w)||tiredIn(w,name)))continue;
+    const sets=setsDone(ex[0]);if(sets.length)return {date:w.date,sets}}
   return null;
 }

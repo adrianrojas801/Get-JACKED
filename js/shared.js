@@ -4,7 +4,7 @@
 
 // ---------- weeks and streaks (shared by Today, Progress and the board) ----------
 const weekStart=k=>addDays(k,-parseKey(k).getDay());
-const trainedDates=()=>new Set(Object.values(S.workouts).filter(trained).map(w=>w.date));
+const trainedDates=()=>workoutIndex().days;
 const plannedPerWeek=()=>PROG().sched.filter(k=>k!=='rest'&&dayOf(k)).length;
 // Totals for the week starting on Sunday `ws`, up to today.
 function weekStats(ws){

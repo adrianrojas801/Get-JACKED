@@ -41,7 +41,8 @@ const MUS_RULES=[
  [/hammer/,['biceps','forearms'],[]],
  [/curl/,['biceps'],['forearms']]
 ];
-function musFor(name){const n=String(name||'').toLowerCase();for(const [re,p,s] of MUS_RULES)if(re.test(n))return {p,s};return null}
+const MUS_SEEN=new Map();   // the answer for a name never changes, and this is asked thousands of times
+function musFor(name){let m=MUS_SEEN.get(name);if(m===undefined){const n=String(name||'').toLowerCase(),r=MUS_RULES.find(([re])=>re.test(n));MUS_SEEN.set(name,m=r?{p:r[1],s:r[2]}:null)}return m}
 // Front and back figure. lv: {muscle: 0..3} sets how strongly each muscle is lit.
 // Each half is drawn once (x 0–50) and mirrored. opts.tap makes muscles tappable (data-mus); opts.sel outlines one.
 function bodySVG(lv,cls,opts={}){
@@ -182,9 +183,8 @@ function tiredOf(w,id){
     const by=w.ex.slice(0,i).find(x=>(musFor(x.n)||{p:[]}).p.some(k=>main.includes(k))&&(score(x)||0)>=TIRED_EXTRA);
     if(!by)return;
     // Once in a row: the lift's previous session (any kind) mustn't already be marked.
-    const prev=Object.entries(S.workouts).filter(([k,x])=>k!==id&&x&&x.date<=w.date&&(x.ex||[]).some(y=>sameLift(y.n,e.n)&&setsDone(y).length))
-      .sort((a,b)=>b[1].date.localeCompare(a[1].date)||(b[1].updated||0)-(a[1].updated||0))[0];
-    if(prev&&tiredIn(prev[1],e.n))return;
+    const prev=sessionsOf(e.n).filter(x=>x.id!==id&&x.w.date<=w.date&&x.ex.some(y=>setsDone(y).length)).pop();
+    if(prev&&tiredIn(prev.w,e.n))return;
     out[liftKey(e.n)]=by.n;
   });
   return out;
