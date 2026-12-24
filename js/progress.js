@@ -163,14 +163,14 @@ function focusFrom(text){let t=String(text||'').toLowerCase();const out=[];for(c
 // One time, for anyone whose focus was never set: the owner gets his stated goal, everyone else gets theirs from the
 // "what do you want to improve" answer they sent at setup. After that the stars are theirs to change.
 async function ensureFocus(){
-  if(!S.synced||needsIntake()||cfg().focus!==undefined||ensureFocus.busy)return;
+  if(!S.synced||needsIntake()||cfg().focus!=null||ensureFocus.busy)return;
   ensureFocus.busy=true;let f;
   try{
     if(isLegacy())f=LEGACY_FOCUS.slice();
     else if(cfg().intakePending&&cfg().intakePending.focus)f=focusFrom(cfg().intakePending.focus);
     else{const {data,error}=await SB.from('intake_requests').select('answers').eq('user_id',ME.user.id).order('created_at',{ascending:false}).limit(1);
       if(error)throw error;f=focusFrom(data&&data[0]&&data[0].answers&&data[0].answers.focus)}
-    if(cfg().focus===undefined){const s=clone(cfg());s.focus=f;putSettings(s);if(S.tab==='progress'||S.tab==='today')softRender()}
+    if(cfg().focus==null){const s=clone(cfg());s.focus=f;putSettings(s);if(S.tab==='progress'||S.tab==='today')softRender()}
   }catch(e){}   // no connection: it runs again on the next load
   ensureFocus.busy=false;
 }

@@ -10,25 +10,55 @@ const NEEDS_PW=/type=(invite|recovery)/.test(AUTH_HASH);
 const ME={user:null,profile:null};
 function dbErr(e){const st=e&&(e.status||e.code);if(st===401||st==='401'||st==='PGRST301'||st==='42501')return {code:'invalid_argument',message:String(e.message||e)};
   const msg=String((e&&e.message)||e);return {code:navigator.onLine===false||/failed to fetch|networkerror|load failed|network request failed/i.test(msg)?'offline':'unavailable',message:msg}}
+// How it stays in step with the server:
+//  - the first pull of each kind of doc gets all of them, a page at a time (the API returns at most 1,000 rows a request)
+//  - after that a pull asks only for docs changed since the newest one it has seen, so coming back to the app is quick on
+//    a weak signal; everything is fetched again if the last full pull is over FULL_EVERY old
+//  - a live change arrives with its data and is applied as is, with no extra download
+//  - an answer that was already on its way when this phone saved the same doc is out of date, so it's dropped (`wrote`)
+// updated_at is set by the database (touch_docs), so a phone with a wrong clock can't hide a change.
+const PAGE=1000,OVERLAP_MS=2*60000,FULL_EVERY=12*3600000,ECHO_MS=15000;
 function makeDb(uid){
-  const L={days:[],workouts:[],settings:[]},timers={};
-  const snapOf=rows=>{const docs=rows.map(r=>({id:r.id,exists:true,data:()=>r.data,metadata:{fromCache:false,hasPendingWrites:false}}));return {docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false,hasPendingWrites:false},docChanges:()=>[]}};
+  const L={days:[],workouts:[],settings:[]},timers={},mark={},fullAt={},busy={},again={},wrote={};
+  const snapOf=(rows,full)=>{const docs=rows.map(r=>({id:r.id,exists:true,data:()=>r.data,metadata:{fromCache:false,hasPendingWrites:false}}));return {docs,full,size:docs.length,empty:!docs.length,metadata:{fromCache:false,hasPendingWrites:false},docChanges:()=>[]}};
+  const emit=(coll,rows,full)=>{const qs=snapOf(rows,full);for(const f of L[coll])f.next(qs)};
   async function pull(coll){
-    const {data,error}=await SB.from('docs').select('id,data').eq('coll',coll).limit(5000);
-    if(error){for(const f of L[coll])f.err&&f.err(dbErr(error));return}
-    const qs=snapOf(data||[]);for(const f of L[coll])f.next(qs);
+    if(busy[coll]){again[coll]=true;return}
+    busy[coll]=true;
+    const t0=Date.now(),full=!mark[coll]||Date.now()-fullAt[coll]>FULL_EVERY,rows=[];let err=null;
+    try{for(let from=0;;from+=PAGE){
+      let q=SB.from('docs').select('id,data,updated_at').eq('coll',coll);
+      if(!full)q=q.gt('updated_at',new Date(Date.parse(mark[coll])-OVERLAP_MS).toISOString());
+      const {data,error}=await q.order('id').range(from,from+PAGE-1);
+      if(error){err=error;break}
+      rows.push(...(data||[]));if((data||[]).length<PAGE)break}}
+    catch(e){err=e}
+    busy[coll]=false;
+    if(err)for(const f of L[coll])f.err&&f.err(dbErr(err));
+    else{
+      for(const r of rows)if(r.updated_at&&(!mark[coll]||Date.parse(r.updated_at)>Date.parse(mark[coll])))mark[coll]=r.updated_at;
+      if(full)fullAt[coll]=Date.now();
+      const ok=rows.filter(r=>!((wrote[coll+'/'+r.id]||0)>=t0));if(ok.length<rows.length)again[coll]=true;
+      if(full||ok.length)emit(coll,ok,full)}
+    if(again[coll]){again[coll]=false;later(coll)}
   }
   const later=coll=>{clearTimeout(timers[coll]);timers[coll]=setTimeout(()=>pull(coll),250)};
   const pullAll=()=>{for(const c of Object.keys(L))if(L[c].length)later(c)};
-  try{SB.channel('docs-'+uid).on('postgres_changes',{event:'*',schema:'public',table:'docs',filter:'user_id=eq.'+uid},p=>{const c=(p.new&&p.new.coll)||(p.old&&p.old.coll);if(c&&L[c])later(c);else pullAll()}).subscribe()}catch(e){}
+  // A big doc can arrive without its data, and just after a save the event may be about an older save of the same doc.
+  // Both are fetched with the next pull instead.
+  const live=p=>{const r=p.new||{},c=r.coll||(p.old&&p.old.coll);if(!c||!L[c])return pullAll();
+    if(r.id&&r.data&&typeof r.data==='object'&&Date.now()-(wrote[c+'/'+r.id]||0)>ECHO_MS)emit(c,[{id:r.id,data:r.data}],false);else later(c)};
+  let joined=false;
+  try{SB.channel('docs-'+uid).on('postgres_changes',{event:'*',schema:'public',table:'docs',filter:'user_id=eq.'+uid},live)
+    .subscribe(st=>{if(st!=='SUBSCRIBED')return;if(joined)pullAll();joined=true})}catch(e){}   // reconnected: catch up on what was missed
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pullAll()});
   window.addEventListener('online',pullAll);
   const doc=path=>{const [coll,id]=path.split('/');return {
     id,path,
-    async get(){const {data,error}=await SB.from('docs').select('data').eq('coll',coll).eq('id',id).maybeSingle();if(error)throw dbErr(error);return {id,exists:!!data,data:()=>data?data.data:undefined,metadata:{fromCache:false,hasPendingWrites:false}}},
-    async set(d){const {error}=await SB.from('docs').upsert({user_id:uid,coll,id,data:d,updated_at:new Date().toISOString()},{onConflict:'user_id,coll,id'});if(error)throw dbErr(error)},
-    async update(p){const {error}=await SB.rpc('patch_doc',{p_coll:coll,p_id:id,p_patch:p});if(error)throw dbErr(error)},
-    onSnapshot(next,err){L[coll].push({next:qs=>{const d=qs.docs.find(x=>x.id===id);next(d?{id,exists:true,data:d.data,metadata:qs.metadata}:{id,exists:false,data:()=>undefined,metadata:qs.metadata})},err});pull(coll);return ()=>{}}
+    async get(){const t0=Date.now(),{data,error}=await SB.from('docs').select('data').eq('coll',coll).eq('id',id).maybeSingle();if(error)throw dbErr(error);return {id,exists:!!data,stale:(wrote[path]||0)>t0,data:()=>data?data.data:undefined,metadata:{fromCache:false,hasPendingWrites:false}}},
+    async set(d){const {error}=await SB.from('docs').upsert({user_id:uid,coll,id,data:d,updated_at:new Date().toISOString()},{onConflict:'user_id,coll,id'});wrote[path]=Date.now();if(error)throw dbErr(error)},
+    async update(p){const {error}=await SB.rpc('patch_doc',{p_coll:coll,p_id:id,p_patch:p});wrote[path]=Date.now();if(error)throw dbErr(error)},
+    onSnapshot(next,err){L[coll].push({next:qs=>{const d=qs.docs.find(x=>x.id===id);if(!d&&!qs.full)return;next(d?{id,exists:true,data:d.data,metadata:qs.metadata}:{id,exists:false,data:()=>undefined,metadata:qs.metadata})},err});pull(coll);return ()=>{}}
   }};
   const collection=coll=>{const q={where:()=>q,orderBy:()=>q,limit:()=>q,doc:id=>doc(coll+'/'+id),onSnapshot(next,err){L[coll].push({next,err});pull(coll);return ()=>{}}};return q};
   return {doc,collection,pullAll};
@@ -45,11 +75,16 @@ function accountUI(){
    <div class="row" style="margin-top:8px"><button class="small" data-act="pwchange">Change password</button><span class="muted">${esc(S.pwMsg||'')}</span></div>
    <label class="check" style="margin-top:14px"><input type="checkbox" id="acboard" ${sharing()?'checked':''}> Show me on the board</label>
    <div class="muted" style="margin-top:4px">Shares weekly totals: workouts, protein days, steps, strength change and your latest session. Never your food, weight or lifts.</div>
-   <button class="small" data-act="signout" style="margin-top:14px">Sign out</button></div>`;
+   ${S.outAsk&&unsent()?`<div class="err" style="margin-top:14px">Some changes haven’t been sent yet. Signing out now loses them.</div>`:''}<button class="small" data-act="signout" style="margin-top:${S.outAsk&&unsent()?8:14}px">${S.outAsk&&unsent()?'Sign out anyway':'Sign out'}</button></div>`;
 }
 async function saveName(){const v=($('#acname').value||'').trim().slice(0,40);const {error}=await SB.from('profiles').update({display_name:v}).eq('id',ME.user.id);S.nameMsg=error?'Couldn’t save the name.':'Saved ✓';if(!error&&ME.profile)ME.profile.display_name=v;render()}
 async function changePassword(){const v=$('#acpw').value||'';if(v.length<8){S.pwMsg='Use at least 8 characters.';return render()}const {error}=await SB.auth.updateUser({password:v});S.pwMsg=error?(error.message||'Couldn’t change it.'):'Password changed ✓';render()}
-async function signOut(){flushAll();await sleep(300);forgetCopy();try{await SB.auth.signOut()}catch(e){}location.replace(location.pathname)}
+// Signing out clears this phone's copy, so anything unsent would be gone. Try to send it first, and ask again if it won't go.
+async function signOut(){
+  flushAll();for(let i=0;i<15&&unsent();i++)await sleep(200);
+  if(unsent()&&!S.outAsk){S.outAsk=true;render();return}
+  forgetCopy();try{await SB.auth.signOut()}catch(e){}location.replace(location.pathname);
+}
 
 // ---------- automatic steps and sleep (an iOS Shortcut posts raw Health samples with a personal token) ----------
 // Steps go to log_step_samples() and sleep to log_sleep(). Both get raw samples and do the math on the server:
@@ -243,7 +278,8 @@ function authScreen(mode,msg){
 }
 
 // ---------- load ----------
-function applySnap(snap,col,map){let ch=false;for(const d of snap.docs){S.known[col+'/'+d.id]=true;if(pending[col+'/'+d.id])continue;const s=JSON.stringify(d.data());if(JSON.stringify(map[d.id])!==s){map[d.id]=JSON.parse(s);ch=true}}return ch}
+// Takes in what the server sent. A doc with a change still on its way out keeps the phone's version until it's sent.
+function applySnap(snap,col,map){let ch=false;for(const d of snap.docs){if(pending[col+'/'+d.id])continue;const v=d.data();if(!same(map[d.id],v)){map[d.id]=clone(v);ch=true}}return ch}
 function onErr(e){if(S.loaded&&e&&e.code==='offline'){setStatus(Object.keys(pending).length?OFFLINE_SAVED:'Offline');return}S.note='Lost the connection to your saved data. It will retry when the app comes back into view.';setStatus('Offline');render()}
 let STARTED=false;
 async function start(){
@@ -267,7 +303,7 @@ async function start(){
   const got=k=>{S.ready[k]=true;keepCopy();if(!S.synced&&S.ready.days&&S.ready.workouts&&S.ready.settings){S.synced=S.loaded=true;clearTimeout(timer);if(S.note&&S.note.startsWith('Still'))S.note=null;if(!Object.keys(pending).length)setStatus('Saved ✓');keepCopy();render();checkPlan();queueBoard();ensureFocus();probeEstimates();return true}return false};
   db.collection('days').onSnapshot(s=>{const ch=applySnap(s,'days',S.days);if(!got('days')&&ch)softRender()},onErr);
   db.collection('workouts').onSnapshot(s=>{const ch=applySnap(s,'workouts',S.workouts);if(!got('workouts')&&ch)softRender()},onErr);
-  db.doc('settings/main').onSnapshot(s=>{if(s.exists)S.known['settings/main']=true;let ch=false;if(!pending['settings/main']){const v=s.exists?s.data():{};if(JSON.stringify(v)!==JSON.stringify(S.settings)){S.settings=clone(v);ch=true}}if(!got('settings')&&ch)softRender()},onErr);
+  db.doc('settings/main').onSnapshot(s=>{let ch=false;if(!pending['settings/main']){const v=s.exists?s.data():{};if(!same(v,S.settings)){S.settings=clone(v);ch=true}}if(!got('settings')&&ch)softRender()},onErr);
 }
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();

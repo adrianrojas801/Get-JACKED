@@ -99,7 +99,7 @@ async def main():
         await page.click("button[data-act=intake]"); await idle(page, 300)
         reqs = await page.evaluate("window.__reqs")
         check(len(reqs) == 1 and reqs[0]["answers"]["routine"].startswith("Mon: bench") and reqs[0]["answers"]["goal"]
-              and "intakePending" not in await settings(page), "Intake answers are sent as a request")
+              and not (await settings(page)).get("intakePending"), "Intake answers are sent as a request")
         s = await settings(page)
         prog = s.get("program", {})
         check(len(prog.get("order", [])) == 4 and prog["sched"][1] == "upA"
@@ -274,7 +274,7 @@ async def main():
               "Existing data moves into a saved program, with no intake")
         check(s.get("focus") == ["uchest", "chest", "sdelt", "rdelt", "biceps", "triceps"],
               "Pablo's focus muscles come from his stated goal: chest, shoulders and arms")
-        check(prog["days"]["push"]["ex"][4]["n"] == "Cable lateral raise" and "swaps" not in s,
+        check(prog["days"]["push"]["ex"][4]["n"] == "Cable lateral raise" and not s.get("swaps"),
               "Saved 'Always' swaps carry over into the program")
         await page.click("nav button[data-tab=plan]"); await idle(page, 200)
         check("pozole" not in (await page.inner_text("#app")).lower(), "Plan keeps the rules and food tips folded away")
@@ -292,7 +292,7 @@ async def main():
         await page.click("#me"); await idle(page, 300)
         await page.click("button[data-act=reqresend]"); await idle(page, 300)
         reqs = await page.evaluate("window.__reqs")
-        check(len(reqs) == 1 and reqs[0]["answers"]["focus"] == "Upper chest and side delts" and "intakePending" not in await settings(page),
+        check(len(reqs) == 1 and reqs[0]["answers"]["focus"] == "Upper chest and side delts" and not (await settings(page)).get("intakePending"),
               "Send now delivers them from the account page")
         # Later, from Plan: send just the custom questions without rebuilding anything.
         await page.click("nav button[data-tab=plan]"); await idle(page, 300)
@@ -307,7 +307,7 @@ async def main():
         reqs = await page.evaluate("window.__reqs"); st = await settings(page)
         a = reqs[0]["answers"] if reqs else {}
         check(len(reqs) == 2 and a.get("routine") == "PPL, 5 days" and a.get("injuries") == "Left shoulder clicks" and a.get("age") == 23
-              and json.dumps(st["program"], sort_keys=True) == prog_before and st.get("cal") == cal_before and "intakePending" not in st
+              and json.dumps(st["program"], sort_keys=True) == prog_before and st.get("cal") == cal_before and not st.get("intakePending")
               and "You’ll get a card here" in await page.inner_text("#app") and await page.locator("#in_routine").count() == 0,
               "Send delivers the answers with the person's basics, and the program and targets stay the same")
         await page.evaluate("window.__failInsert = true")
@@ -551,7 +551,7 @@ async def main():
         nm = await page.evaluate("""(()=>{const k='lat  pulldown ';const a=!!lastFor(k,today(),wid(today(),'a')),b=liftHistory(k,today()).length>0;
           const D=addDays(today(),-1);S.workouts[D+'_y']={date:D,prog:'y',ex:[{n:'LAT PULLDOWN',sets:[{w:100,r:8,d:true}]}]};
           const c=liftNames().filter(n=>sameLift(n,'lat pulldown')).length;
-          S.workouts[D+'_y'].ex.push({n:'Smith bent-over row',sets:[{w:135,r:8,d:true}]},{n:'Pull-ups',sets:[{w:'',r:8,d:true}]},{n:'DB shoulder press',sets:[{w:40,r:8,d:true}]});
+          S.workouts[D+'_y']={date:D,prog:'y',ex:[...S.workouts[D+'_y'].ex,{n:'Smith bent-over row',sets:[{w:135,r:8,d:true}]},{n:'Pull-ups',sets:[{w:'',r:8,d:true}]},{n:'DB shoulder press',sets:[{w:40,r:8,d:true}]}]};
           const e=[canonLift('smith bent over row'),canonLift('pullup'),canonLift('Dumbbell shoulder press'),!!lastFor('smith  bent over rows',today(),wid(today(),'a')),
             sameLift('Chest press machine','Chest press'),sameLift('Hack squat','Smith squat'),sameLift('Cable cross','Cable crossover')];delete S.workouts[D+'_y'];
           return JSON.stringify([a,b,c,canonLift(k),canonLift('  Brand new  lift '),...e])})()""")
