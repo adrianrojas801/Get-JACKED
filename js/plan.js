@@ -199,10 +199,16 @@ function render(){
   if(S.sheet==='foods')h+=foodSheet();
   if(S.sheet==='cam')h+=camSheet();
   document.body.classList.toggle('sheeton',!!S.sheet);
+  // Every tap redraws the screen. Put the keyboard or VoiceOver focus back on the same button, or into a sheet that just
+  // opened (and back to the button that opened it), so nobody who uses one loses their place.
+  const at=document.activeElement,was=$('.sheet')?S.sheetWas:null,key=was&&!S.sheet?JSON.stringify({act:was}):at&&at.dataset&&at.dataset.act&&app.contains(at)?JSON.stringify(at.dataset):null;
   $('#app').innerHTML=h;
+  if(S.sheet&&!was)$('.sheet').focus({preventScroll:true});
+  else if(key){const b=[...app.querySelectorAll('[data-act]')].find(x=>JSON.stringify(x.dataset)===key);if(b)b.focus({preventScroll:true})}
+  S.sheetWas=S.sheet;for(const el of [$('header'),$('#nav'),...app.children])el.inert=!!S.sheet&&!el.classList.contains('sheet');
   if(S.sheet==='foods'&&S.fq)filterFoods();
   if(keep){const sh=$('.sheet');if(sh){sh.style.animation='none';sh.scrollTop=keep}}
-  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));
+  document.querySelectorAll('#nav button').forEach(b=>{const on=b.dataset.tab===S.tab;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   navBadges();
 }
 // The header greets the person by name once it's known. Until then (and when signed out) it says Get Jacked.

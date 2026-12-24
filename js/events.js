@@ -11,6 +11,11 @@ $('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   else if(same){window.scrollTo(0,Math.min(y0,Math.max(0,document.documentElement.scrollHeight-innerHeight)));glideTop()}
   else{window.scrollTo(0,0);void m.offsetWidth;m.classList.add('enter');clearTimeout(m._et);m._et=setTimeout(()=>m.classList.remove('enter'),450)}});
 const app=$('#app');
+// Keyboard: Escape closes a sheet, and Enter or Space taps things that act as buttons but aren't one.
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&S.sheet){const b=$('.sheet [data-act=camx],.sheet [data-act=sheetx]');if(b){e.preventDefault();b.click()}}
+  else if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('[role=button]')){e.preventDefault();e.target.click()}
+});
 app.addEventListener('input',e=>{
   const el=e.target,ds=el.dataset;
   if(el.id==='snaptxt'||el.id==='camnote'){S.snapTxt=el.value;return}
@@ -55,7 +60,8 @@ app.addEventListener('click',e=>{
   {const t=e.target.closest('.tag[data-act=sstoggle]');if(t){const before=clone(curWorkout()),w=curWorkout(),g=(w.ex[+t.dataset.i]||{}).ss;if(!g)return;
     const off=(w.ssOff||[]).includes(g);w.ssOff=off?w.ssOff.filter(x=>x!==g):[...(w.ssOff||[]),g];putWorkout(w);render();
     toast(off?`Superset ${g} back on`:`Superset ${g} off for today`,()=>putWorkout(before));return}}
-  const b=e.target.closest('button');if(!b||!b.dataset.act)return;const ds=b.dataset,act=ds.act,i=+ds.i;
+  // A note cut to one line isn't a button (its text should still be selectable), but tapping it opens it.
+  const b=e.target.closest('button,.exnote');if(!b||!b.dataset.act)return;const ds=b.dataset,act=ds.act,i=+ds.i;
   if(act==='day'){S.dk=addDays(S.dk,+ds.v);if(S.dk>today())S.dk=today();render()}
   else if(act==='offask'){S.offAsk=!S.offAsk;render()}
   else if(act==='offday'){const before=clone(curWorkout()),w=curWorkout(),v=ds.v;S.offAsk=false;

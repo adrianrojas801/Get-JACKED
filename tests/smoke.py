@@ -47,7 +47,7 @@ async def new_page(browser, errors, seed=None, board=None):
     for key, rows in (("mockdocs", seed), ("mockboard", board)):
         if rows is not None:
             await ctx.add_init_script(f"if(!sessionStorage.getItem('{key}'))sessionStorage.setItem('{key}',{json.dumps(json.dumps(rows))})")
-    page = await ctx.new_page()
+    page = await ctx.new_page(); page.set_default_timeout(10000)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: "Content Security Policy" in m.text and errors.append(m.text))
     return page
@@ -935,8 +935,17 @@ async def ordinary_days(browser, errors):
     food = (await page.evaluate("__docs['days/' + today()]"))["food"]
     check([(f["n"], f["q"]) for f in food] == [("Burrito", 0.75)], "Part portions are logged as entered, and 0 leaves a food out")
 
-    # The rest timer.
+    # A long note on an exercise.
+    note = page.locator(".exnote")
+    await page.evaluate("(()=>{const s=clone(cfg());s.program.days.a.ex[0].note='Lean back a little and pull to the top of your chest. '.repeat(3);putSettings(s);render()})()")
     await page.click("button[data-act=startw]"); await idle(page, 200)
+    cut = (await note.bounding_box())["height"]
+    await note.click()
+    opened = (await note.bounding_box())["height"]
+    await note.press("Enter")
+    check(opened > cut * 1.8 and (await note.bounding_box())["height"] == cut, "Tapping a long exercise note opens it in full, and again closes it")
+
+    # The rest timer.
     for _ in range(2):
         await page.fill(".setnow input[data-f=w]", "100"); await page.fill(".setnow input[data-f=r]", "10")
         await page.click(".setnow button[data-act=setdone]"); await idle(page, 200)
@@ -1007,6 +1016,15 @@ async def looking_back(browser, errors):
     await page.click("button[data-act=foods]"); await idle(page, 200)
     check(await page.input_value("#fsearch") == "", "Add foods opens with an empty search")
     await page.click("button[data-act=sheetx]"); await idle(page, 300)
+
+    # Keyboard and screen readers.
+    at = lambda: page.evaluate("(a => a.dataset.act || a.className || a.tagName)(document.activeElement)")
+    await page.focus("button[data-act=foods]"); await page.keyboard.press("Enter"); await idle(page, 200)
+    check(await at() == "sheet" and await page.evaluate("$('#nav').inert && $('header').inert"), "A sheet takes the focus and closes off what's behind it")
+    await page.keyboard.press("Tab"); await page.keyboard.press("Escape"); await idle(page, 200)
+    check(await page.locator(".sheet").count() == 0 and await at() == "foods" and not await page.evaluate("$('#nav').inert"), "Escape closes it and goes back to the button that opened it")
+    await page.focus("button[data-act=foods]"); await page.evaluate("render()")
+    check(await at() == "foods" and await page.get_attribute("#nav .on", "aria-current") == "page", "Redrawing the screen keeps your place, and the tab bar says which tab is open")
 
     await page.click("#me"); await idle(page, 200)
     await page.evaluate("navigator.clipboard.writeText = async t => { window.__clip = t }")

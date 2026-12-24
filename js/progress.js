@@ -78,7 +78,7 @@ function viewProgress(){
   const ws=weightSeries(Math.min(range,Math.max(span,90))),burn=dailyBurn(td);
   let h=`<div class="card">${titled('bw','Bodyweight',`Dots are daily weigh-ins and the line is the 7-day average. The trend is a line fitted through the last 4 weeks of weigh-ins (or since your last calorie change), so a salty meal or a big workout doesn't move it. ${goalOf()==='bulk'?'The goal for this bulk is':'Your goal weight is'} ${t.goal} lbs. Weigh in the morning, after the bathroom and before eating.${burn?' What you burn is measured from your own log: the calories you ate, minus what the trend says you stored (about 3,500 a pound). The ± covers the scale’s ups and downs, not food you didn’t log.':''}`)}<div class="kpis" style="margin-top:10px"><div class="kpi"><b>${A?r1(A):'–'}</b><span>7-day avg (lbs)</span></div><div class="kpi"><b>${tr.ch!=null?(tr.ch>=0?'+':'')+r1(tr.ch):'–'}</b><span>trend (lbs/week)</span></div></div>
     <p style="margin:10px 0 6px">${verdict}</p>${adj}${eta?`<p class="muted" style="margin:8px 0 0">${eta}</p>`:''}
-    ${burn?`<p class="muted" style="margin:8px 0 0">You burn about <b>${fmt(burn.cal)}</b> cal a day (±${burn.err}). Your target is ${Math.abs(t.cal-burn.cal)<50?'right at that':`${fmt(Math.abs(t.cal-burn.cal))} ${t.cal>burn.cal?'over':'under'}`}.</p>`:''}
+    ${burn?`<p class="muted" style="margin:8px 0 10px">You burn about <b>${fmt(burn.cal)}</b> cal a day (±${burn.err}). Your target is ${Math.abs(t.cal-burn.cal)<50?'right at that':`${fmt(Math.abs(t.cal-burn.cal))} ${t.cal>burn.cal?'over':'under'}`}.</p>`:''}
     ${ranges.length?`<div class="seg" style="margin:12px 0 4px">${ranges.map(([v,l])=>`<button class="${v===range?'on':''}" aria-pressed="${v===range}" data-act="wrange" data-v="${v}">${l}</button>`).join('')}</div>`:''}
     ${chart([{pts:ws.dots,color:'var(--muted)',dots:true},{pts:ws.avgp,color:'var(--accent)'}],{goal:t.goal,xl:[short(ws.dots.length?addDays(ws.start,ws.dots[0][0]):ws.start),short(ws.end)]})}
     </div>`;
@@ -120,7 +120,7 @@ function viewProgress(){
   if(!names.length)h+=`<p class="muted">Your lifts show up here once you log sets.</p>`;
   else{if(!S.lift||!names.includes(S.lift))S.lift=names.includes('Smith bench press')?'Smith bench press':names[0];
     const sess=liftHistory(S.lift),bw=sess.length&&sess[0].bw,st=stallOf(S.lift);
-    h+=`<select id="liftsel">${names.map(n=>`<option ${n===S.lift?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
+    h+=`<select id="liftsel" aria-label="Lift">${names.map(n=>`<option ${n===S.lift?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
     if(isLegacy()&&LIFT_GOALS[S.lift])h+=`<div class="muted" style="margin-top:6px">${LIFT_GOALS[S.lift]}</div>`;
     if(st){const nx=stallNext(S.lift);h+=`<p class="warn" style="margin:8px 0 0">No progress since ${short(st.since)}. ${!nx?'You’re building back up.':nx.w?`Next time: ${nx.w} lbs, about 10% lighter, then build back up.`:'Next time: beat one set by a rep, or swap it.'}</p>`}
     const view=bw?'e1':S.lview==='e1'?'e1':'reps';
@@ -320,9 +320,9 @@ function measCard(){
   // One measuring day so far: one column. After that: first, latest and the change.
   const one=ds.length===1,rows=MEAS.map(([f,l])=>{const xs=ds.filter(d=>num(d[f]));if(!xs.length)return '';const a=num(xs[0][f]),b=num(xs[xs.length-1][f]),ch=r1(b-a);
     return one?`<tr><td>${l}</td><td>${b}"</td></tr>`:`<tr><td>${l}</td><td>${a}"</td><td>${b}"</td><td class="${f==='waist'?'':ch>0?'good':''}">${xs.length>1?(ch>=0?'+':'')+ch+'"':'–'}</td></tr>`}).join('');
-  h+=`<table class="simple"><tr><th></th>${one?`<th>${short(ds[0].date)}</th>`:`<th>${short(ds[0].date)}</th><th>${short(ds[ds.length-1].date)}</th><th>Change</th>`}</tr>${rows}</table>`;
+  h+=`<table class="simple"><tr><td style="border:none"></td>${one?`<th>${short(ds[0].date)}</th>`:`<th>${short(ds[0].date)}</th><th>${short(ds[ds.length-1].date)}</th><th>Change</th>`}</tr>${rows}</table>`;
   const up=MEAS.filter(([f])=>f!=='waist').map(([f,l])=>{const xs=ds.filter(d=>num(d[f]));return xs.length>1?[l,num(xs[xs.length-1][f])-num(xs[0][f])]:null}).filter(x=>x&&x[1]>=0.2);
-  if(up.length)h+=`<p class="good" style="margin:8px 0 0">${andList(up.map(x=>x[0]))} ${up.length>1?'are':'is'} growing.</p>`;
+  if(up.length)h+=`<p class="good" style="margin:8px 0 0">${andList(up.map((x,i)=>i?x[0].toLowerCase():x[0]))} ${up.length>1?'are':'is'} growing.</p>`;
   return h+`<div class="muted" style="margin-top:6px">${measDue()?'A new measurement is due. Log it on Today under Body.':'Next measurement: '+short(addDays(ds[ds.length-1].date,14))+'.'}</div></div>`;
 }
 
@@ -361,7 +361,7 @@ function musclesCard(td){
       <div class="muted">${plan.length?'In your plan: '+plan.map(esc).join(', '):'Nothing in your plan targets it directly.'}</div></div>`}
   return `<div class="card">${titled('sets','Sets per muscle',`Hard sets in the last 7 days. Aim for about ${SETS_LO}–${SETS_HI} a week for your focus muscles (★). They start from the goals you gave at setup, and you can tap a star to change them. Other muscles keep growing on less. Brighter means more sets. Tap a muscle to see what trained it.`)}
     <div style="text-align:center;margin:10px 0 4px">${bodySVG(lv,'mfig-xl',{tap:true,sel})}</div>${sel?detail:''}<ul class="mlist">${keys.map(row).join('')}</ul>
-    ${low.length?`<p class="warn" style="margin:8px 0 0">${andList(low)} under ${SETS_LO} sets. Add a few in Plan.</p>`:''}</div>`;
+    ${low.length?`<p class="warn" style="margin:8px 0 0">${andList(low.map((x,i)=>i?x.toLowerCase():x))} under ${SETS_LO} sets. Add a few in Plan.</p>`:''}</div>`;
 }
 // Best set ever for each lift, newest record first.
 function recordsCard(names){
@@ -386,7 +386,7 @@ function historyCard(){
   if(!sel)return h+(n?'<div class="muted" style="margin-top:8px">Tap a day to see its sets.</div>':'')+'</div>';
   for(const [id,w] of sessionsOn(sel)){
     const done=w.ex.filter(e=>setsDone(e).length),vol=volumeOf(w),mins=minutesOf(w);
-    h+=`<div class="banner" style="margin:12px 0 0"><div class="row between"><div><b>${esc(w.title||titleOf(w.prog))}</b><div class="muted">${[nice(w.date),`${done.reduce((x,e)=>x+setsDone(e).length,0)} sets`,vol?fmt(vol)+' lbs':'',mins?mins+' min':'',isOff(w)?'off day':''].filter(Boolean).join(' · ')}</div></div><button class="small" data-act="hopen" data-id="${esc(id)}">Open</button></div>
+    h+=`<div class="banner" style="margin:12px 0 0"><div class="row between"><div><b>${esc(w.title||titleOf(w.prog))}</b><div class="muted">${[nice(w.date),(n=>`${n} set${n===1?'':'s'}`)(done.reduce((x,e)=>x+setsDone(e).length,0)),vol?fmt(vol)+' lbs':'',mins?mins+' min':'',isOff(w)?'off day':''].filter(Boolean).join(' · ')}</div></div><button class="small" data-act="hopen" data-id="${esc(id)}">Open</button></div>
       <ul class="mlist" style="margin-top:8px">${done.map(e=>`<li><span class="grow">${esc(e.n)}</span><span class="hsets">${esc(targetText(setsDone(e).map(s=>({w:num(s.w)||0,r:num(s.r)||0})),e.n))}</span></li>`).join('')}</ul></div>`}
   return h+`</div>`;
 }

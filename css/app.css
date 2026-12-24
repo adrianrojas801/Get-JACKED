@@ -1,7 +1,7 @@
 /* Calm forest-green training log: soft tinted neutrals, floating cards, one green accent, frosted header + tab bar */
 :root{
-  --bg:#eef3ef;--card:#ffffff;--field:#f5f8f6;--text:#123d2a;--muted:#4a7a60;--line:#dde6e0;--chip:#e6efe9;
-  --accent:#1d5e40;--accent-soft:#dcebe2;--good:#119a63;--warn:#a86400;--bad:#c0392b;
+  --bg:#eef3ef;--card:#ffffff;--field:#f5f8f6;--text:#123d2a;--muted:#426f56;--line:#dde6e0;--chip:#e6efe9;
+  --accent:#1d5e40;--accent-soft:#dcebe2;--good:#0c7a4d;--warn:#a86400;--bad:#c0392b;
   --shadow:0 1px 2px rgba(20,40,30,.05),0 4px 16px rgba(20,40,30,.06);
   --glass:rgba(255,255,255,.78);--r:16px;--r-sm:10px;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;
@@ -66,7 +66,8 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 .wsel{align-items:end;column-gap:10px}
 button{font:inherit;font-weight:500;border:1px solid var(--line);background:var(--chip);color:var(--text);border-radius:var(--r-sm);padding:9px 12px;cursor:pointer;transition:transform .12s var(--ease),background .15s,border-color .15s,color .15s,box-shadow .15s;touch-action:manipulation}
 button:active:not(:disabled){transform:scale(.96)}
-button:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft);border-color:var(--accent)}
+button:focus-visible,summary:focus-visible,a:focus-visible,[role=button]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sheet:focus{outline:none}
 button:disabled{opacity:.45;cursor:default}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:600;box-shadow:0 2px 8px rgba(29,94,64,.22)}
 button.small{padding:5px 11px;font-size:13px;border-radius:8px}

@@ -34,7 +34,7 @@ function foodLog(d){
   const food=d.food||[];if(!food.length)return '<div id="flog"></div>';
   const open=S.logOpen===S.dk||food.length<=LOG_SHOW+1,from=open?0:food.length-LOG_SHOW;
   const row=(f,i)=>S.fedit&&S.fedit.k===S.dk&&S.fedit.i===i?foodEditor(f,i)
-    :`<li data-fn="${esc(f.n)}"><button class="fline grow" data-act="fedit" data-i="${i}" aria-label="Edit ${esc(f.n)}">${esc(f.n)}${(f.q||1)!==1?` <b>×${f.q}</b>`:''}<div class="muted">${fmt(f.c*(f.q||1))} cal · ${r1(f.p*(f.q||1))} g</div></button><button class="small" data-act="fq" data-i="${i}" data-v="-1">−</button><button class="small" data-act="fq" data-i="${i}" data-v="1">+</button></li>`;
+    :`<li data-fn="${esc(f.n)}"><button class="fline grow" data-act="fedit" data-i="${i}">${esc(f.n)}${(f.q||1)!==1?` <b>×${f.q}</b>`:''}<div class="muted">${fmt(f.c*(f.q||1))} cal · ${r1(f.p*(f.q||1))} g</div></button><button class="small" data-act="fq" data-i="${i}" data-v="-1" aria-label="One less ${esc(f.n)}">−</button><button class="small" data-act="fq" data-i="${i}" data-v="1" aria-label="One more ${esc(f.n)}">+</button></li>`;
   return `<div id="flog"><div class="row between"><h3>Logged · ${food.length}</h3>${food.length>LOG_SHOW+1?`<button class="link" data-act="logall" aria-expanded="${open}">${open?'Show less':`Show all ${food.length}`}</button>`:''}</div>`
     +`<ul class="list">${food.map((f,i)=>i>=from?row(f,i):'').join('')}</ul></div>`;
 }
@@ -153,7 +153,7 @@ function foodSheet(){
   const k=S.dk,d=dayDoc(k),ps=presets(),groups={};
   foodGroups().forEach(g=>{groups[g]=[]});ps.forEach((p,i)=>{(groups[p.g||'Other']=groups[p.g||'Other']||[]).push([p,i])});
   const allGroups=Object.keys(groups),rc=recentFoods(k);
-  let h=`<div class="sheet" role="dialog" aria-label="Add foods"><div class="sheethead"><h2>${S.qedit?'Edit foods':'Add foods'}</h2><div class="row"><button class="small" data-act="qedit">${S.qedit?'Back to list':'Edit'}</button><button class="small primary" data-act="sheetx">Done</button></div></div>`;
+  let h=`<div class="sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="Add foods"><div class="sheethead"><h2>${S.qedit?'Edit foods':'Add foods'}</h2><div class="row"><button class="small" data-act="qedit">${S.qedit?'Back to list':'Edit'}</button><button class="small primary" data-act="sheetx">Done</button></div></div>`;
   if(S.qedit){
     h+=`<div class="muted">Change the numbers so they match what you actually eat. Changes save automatically.</div>`;
     for(const g of allGroups){const arr=groups[g];if(!arr.length)continue;h+=`<h3>${esc(g)}</h3><ul class="list qlist">`+arr.map(([p,i],j)=>`<li style="flex-wrap:wrap"><input data-pre="${i}" data-pf="n" value="${esc(p.n)}" style="flex:1 1 100%" aria-label="Name"><input data-pre="${i}" data-pf="c" type="number" inputmode="numeric" value="${p.c}" style="width:76px" aria-label="Calories"><span class="muted">cal</span><input data-pre="${i}" data-pf="p" type="number" inputmode="decimal" value="${p.p}" style="width:64px" aria-label="Protein"><span class="muted">g</span><select data-pre="${i}" data-pf="g" class="grow" aria-label="Group">${allGroups.map(x=>`<option ${x===(p.g||'Other')?'selected':''}>${esc(x)}</option>`).join('')}</select><button class="small" data-act="qmove" data-i="${i}" data-v="-1" ${j===0?'disabled':''} aria-label="Move up">↑</button><button class="small" data-act="qmove" data-i="${i}" data-v="1" ${j===arr.length-1?'disabled':''} aria-label="Move down">↓</button><button class="small qx" data-act="qdel" data-i="${i}" aria-label="Delete">✕</button></li>`).join('')+`</ul>`}
@@ -191,7 +191,7 @@ function camButton(){
 }
 function camSheet(){
   const sn=S.snap||{};
-  let h=`<div class="sheet" role="dialog" aria-label="Food photo"><div class="sheethead"><h2>Food photo</h2><div class="row"><button class="small" data-act="camx">Cancel</button></div></div>`;
+  let h=`<div class="sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="Food photo"><div class="sheethead"><h2>Food photo</h2><div class="row"><button class="small" data-act="camx">Cancel</button></div></div>`;
   if(S.snaps&&S.snaps[0])h+=`<img class="campic" src="${S.snaps[0].url}" alt="Your food photo">`;
   if(!sn.items)h+=`<input id="camnote" maxlength="60" placeholder="Optional note, e.g. double chicken" value="${esc(S.snapTxt||'')}" ${sn.busy?'disabled':''} style="margin-top:10px;width:100%"><div class="row" style="margin-top:10px"><button class="primary grow" data-act="snap" ${sn.busy?'disabled':''}>${sn.busy?'Estimating… (can take ~30 sec)':'Send'}</button>${sn.busy?'':'<label class="btn" for="camretake">Retake</label><input type="file" id="camretake" accept="image/*" capture="environment" hidden>'}</div>`;
   return h+snapResult(sn,false)+`</div>`;

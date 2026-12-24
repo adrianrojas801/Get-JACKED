@@ -110,7 +110,7 @@ function h2hCard(){
   const wins={};let ties=0,weeks=0;
   for(const [wk,rows] of Object.entries(byWeek)){if(wk>=ws||rows.length<2)continue;weeks++;const w=weekScore(rows).winner;if(w)wins[w]=(wins[w]||0)+1;else ties++}
   return `<div class="card">${titled('h2h','Head to head','One point for each line you’re clearly ahead on this week. Workouts counts the share of your own plan you’ve done, so different plans are fair. A tie gives nobody the point.')}<div class="h2h" style="margin-top:10px">${order.map(r=>`<div class="${sc.winner===r.user_id?'lead':''}"><b>${sc.pts[r.user_id]}</b><span>${who(r.user_id)}</span></div>`).join('')}</div>
-    <table class="simple board"><tr><th></th>${order.map(r=>`<th>${who(r.user_id)}</th>`).join('')}</tr>${sc.cats.map((c,i)=>`<tr><td>${c.label}</td>${order.map(r=>`<td>${c.lead===r.user_id?'<b class="good">':''}${H2H[i][2](r)}${c.lead===r.user_id?'</b>':''}</td>`).join('')}</tr>`).join('')}</table>
+    <table class="simple board"><tr><td style="border:none"></td>${order.map(r=>`<th>${who(r.user_id)}</th>`).join('')}</tr>${sc.cats.map((c,i)=>`<tr><td>${c.label}</td>${order.map(r=>`<td>${c.lead===r.user_id?'<b class="good">':''}${H2H[i][2](r)}${c.lead===r.user_id?'</b>':''}</td>`).join('')}</tr>`).join('')}</table>
     ${weeks?`<div class="banner" style="margin:10px 0 0"><b>Season · ${weeks} week${weeks>1?'s':''}</b><div>${order.map(r=>`${who(r.user_id)} ${wins[r.user_id]||0}`).join(' · ')}${ties?` · ${ties} tied`:''}</div></div>`:'<div class="muted" style="margin-top:6px">Season score starts after a full week.</div>'}</div>`;
 }
 function boardCard(){
@@ -127,7 +127,7 @@ function boardCard(){
   const top=f=>Math.max(0,...rows.map(f)),cols=[['Workouts',r=>r.workouts,v=>v],['Protein days',r=>r.protein_days,v=>v],['Avg steps',r=>r.steps,v=>v?fmt(v):'–'],['Strength',r=>r.strength==null?-999:+r.strength,v=>v===-999?'–':(v>=0?'+':'')+v+'%']];
   const cell=([,f,show],r)=>{const v=f(r),lead=rows.length>1&&v>0&&v===top(f);return `<td>${lead?'<b class="good">':''}${show(v)}${lead?'</b>':''}</td>`};
   return head+`<div class="row" style="margin-bottom:8px"><button class="small ${wk===ws?'primary':''}" data-act="boardwk" data-v="this">This week</button><button class="small ${wk===ws?'':'primary'}" data-act="boardwk" data-v="last">Last week</button></div>
-    ${pals}${teamGoal(rows,wk!==ws)}${rows.length?`<table class="simple board"><tr><th></th>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr>${rows.map(r=>`<tr class="${r.user_id===ME.user.id?'me':''}"><td>${esc(r.name)}</td>${cols.map(c=>cell(c,r)).join('')}</tr>`).join('')}</table>`:'<p class="muted">Nobody logged anything that week.</p>'}</div>`;
+    ${pals}${teamGoal(rows,wk!==ws)}${rows.length?`<table class="simple board"><tr><td style="border:none"></td>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr>${rows.map(r=>`<tr class="${r.user_id===ME.user.id?'me':''}"><td>${esc(r.name)}</td>${cols.map(c=>cell(c,r)).join('')}</tr>`).join('')}</table>`:'<p class="muted">Nobody logged anything that week.</p>'}</div>`;
 }
 
 // ---------- toast ----------
