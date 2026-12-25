@@ -43,54 +43,94 @@ const MUS_RULES=[
 ];
 const MUS_SEEN=new Map();   // the answer for a name never changes, and this is asked thousands of times
 function musFor(name){let m=MUS_SEEN.get(name);if(m===undefined){const n=String(name||'').toLowerCase(),r=MUS_RULES.find(([re])=>re.test(n));MUS_SEEN.set(name,m=r?{p:r[1],s:r[2]}:null)}return m}
-// Front and back figure. lv: {muscle: 0..3} sets how strongly each muscle is lit.
-// Each half is drawn once (x 0–50) and mirrored. opts.tap makes muscles tappable (data-mus); opts.sel outlines one.
+// ---------- the figure ----------
+// Drawn like a lit sculpture: every muscle is its own top-to-bottom gradient, so the light always comes from above.
+// The gradients live once in the page (FIG_DEFS). Set "m" follows the theme; set "n" is for the forest stages. 0 is a muscle
+// at rest, 1 to 3 is how strongly it's lit, b is the body itself. Colors come from --m0a, --m0b and so on in app.css.
+// The body is one gradient from head to toe, so the shapes it is made of meet without a visible edge. Each muscle has its own.
+document.body.insertAdjacentHTML('afterbegin',`<svg class="figdefs" width="0" height="0" aria-hidden="true">${['m','n'].map(g=>`<g class="${g==='n'?'night':''}">${['b',0,1,2,3].map(i=>`<linearGradient id="${g}${i}" x1="0" y1="0" x2="0" ${i==='b'?'y2="198" gradientUnits="userSpaceOnUse"':'y2="1"'}><stop offset="0" style="stop-color:var(--m${i}a)"/><stop offset="1" style="stop-color:var(--m${i}b)"/></linearGradient>`).join('')}</g>`).join('')}</svg>`);
+// Only the left half is drawn (x 0 to 50); the right half is the same thing mirrored.
+const FIG_BODY=['M50.3 3 C45 3 42 6.6 41.9 11.6 C41.9 14 42.3 15.6 42.9 17.4 C43.8 21 46.2 25.4 50.3 25.4 Z','M50.3 20 L45 20 L44.4 27.6 L50.3 34 Z',
+  'M50.3 26 L44.6 25.5 C44.2 30 38 33.2 30 34.9 C24 35 20 38.4 19.4 43.6 C18.8 48.6 19.6 53 20.6 57 C18.6 61 17.8 66 18.2 71 C18.2 74 17.4 77 16.4 80 C14.6 85 13.6 92 13.4 99.6 C11.8 102 11 105.6 11.6 109 C12.2 113 14 116 16.4 116.2 C18.4 116 19.6 112.6 19.4 108.6 C19.3 105.6 18.4 103 18 100.6 C19.8 95.4 22 90.6 23.8 86.2 C25.4 82 25.8 78 25.4 74.4 C27.2 70.4 28.6 65.6 28.8 61 C29.2 59.6 29.6 58.4 29.9 57.4 C30.6 63 31.4 70 32.2 76.6 C32.8 81 32.4 85.6 31.4 89.6 C29 95 27.6 102 27.4 109 C27 121 28.6 133 32 142.6 C32.8 146 32.6 149 32.2 152 C30.4 158.6 30.6 166 32 172.4 C33 177 34.4 181.4 35 185.6 C34.6 188.4 33 190.6 32 192.6 C31.4 194.6 32.4 196 34.4 196 L42 196 C43.6 195.8 44 194 43.6 192 C43 189.4 42.6 187 42.6 184.6 C43 180 44.6 175 45.6 169.6 C46.8 163 46 156.4 43.8 150.4 C43.8 148.6 44.4 147 45.2 145.4 C47.4 138 48.6 128 49.2 118 C49.4 113 49.7 110 50.3 107 Z'];
+const FIG_ARMS=[
+  ['sdelt','M30 35.6 C24.6 35.4 21 38.6 20.2 43.6 C19.6 48 20.6 52.6 22.6 56 C23.6 56 24.4 55.6 24.9 55 C23 51 22 46.6 22.6 42.6 C23.4 39 26 36.6 30 35.6Z'],
+  ['forearms','M21 77.4 C17.8 78.8 15.8 83 15 88.6 C14.5 92.4 14.2 96 14.2 99.4 L17.2 100.2 C18.6 95.4 20.8 90.4 22.6 86 C24 82.4 24.6 79 24.2 75.8 C23.2 77 22 77.4 21 77.4Z']];
+const FIG_FRONT=[...FIG_ARMS,
+  ['traps','M44.8 26.5 C44 30.6 38 33.4 31 35 C35.4 36 41 36 45.6 35.6 Z'],
+  ['fdelt','M31.5 36 C27 36.4 24.4 39 23.4 43 C22.8 46.5 23.6 51 25.4 54.5 C27.6 51 30.6 46 33.4 41.2 C33.4 39 32.6 37 31.5 36Z'],
+  ['uchest','M49.5 37.4 C44 36.4 38 36 32.8 36.4 C34 38 34.4 39.8 34.2 41.6 C38.6 42 44.6 43.4 49.5 46.4 Z'],
+  ['chest','M49.5 47.4 C44.6 44.4 38.8 43 34 42.6 C32.4 45.4 30.4 48.4 28.4 51.4 C29.6 56 33 59.6 38 60.4 C42.6 61 47 60 49.5 57.6 Z'],
+  ['biceps','M25.4 55.6 C22.8 57 21.2 61 20.8 65.6 C20.6 69.6 21 73 22 75.6 C24.4 73.4 26.6 69 27.4 64 C27.9 60.6 27.2 57.4 25.4 55.6Z'],
+  ['triceps','M21.4 57.4 C19.4 60.4 18.6 64.8 18.8 69 C18.9 71.4 19.4 73.6 20.4 75.4 C19.8 69 20.2 62.6 22.6 57.6Z'],
+  ['obliques','M31 58 C32.4 60.4 34.6 61.8 37 62.3 L36 65 C33.8 64.4 32 62.8 31.2 60.6Z'],
+  ['obliques','M31.5 62.8 C32.4 65 34 66.6 35.9 67.2 L35.5 70 C33.7 69.2 32.4 68 31.8 66Z'],
+  ['obliques','M32 68.4 C33.4 70.6 35 71.6 36.6 72 L37.6 63 C38.6 63.2 39.6 63.3 40.6 63.2 C40.4 70 40.6 78 41.2 85 C41.6 89 42.4 92.4 43.6 95.4 C39.4 94.4 35.4 92 32.8 88.4 C33.8 84.6 33.8 80.6 33.2 76.6 C32.6 73.8 32.3 71 32 68.4Z'],
+  ['abs','M41.8 63.2 C44.6 62.9 47.2 62 49.5 60.4 L49.5 68 C47 68.8 44.4 69 41.8 68.6Z'],
+  ['abs','M41.8 69.8 C44.4 70.1 47 69.9 49.5 69.2 L49.5 76 C47 76.6 44.4 76.8 42 76.4Z'],
+  ['abs','M42 77.6 C44.4 78 47 77.8 49.5 77.2 L49.5 84.6 C47 85 44.6 84.9 42.4 84.4Z'],
+  ['abs','M42.5 85.6 C44.6 86.1 47 86.2 49.5 85.8 L49.5 104.6 C46.4 101 43.4 94 42.5 85.6Z'],
+  ['abductors','M32.4 90.4 C30.4 94.6 29.2 99.4 29 105 C31 102 33.6 98.6 36 96 C34.6 94.4 33.2 92.4 32.4 90.4Z'],
+  ['quads','M37 97 C35 104 34.4 113 35 122 C35.4 129 36.6 136 38.4 141 C40.4 137 41.6 129 41.6 120 C41.6 111.6 40 103 37 97Z'],
+  ['quads','M35.6 98 C32 101.6 29.4 107.6 28.9 115.4 C28.5 124 29.8 133.6 33 141.4 C34 143.6 35.4 144.4 36.9 143.6 C34.6 137 33.6 129 33.3 121 C33 112.6 33.8 104.4 35.6 98Z'],
+  ['quads','M42.8 121.6 C42.8 129.4 41.6 136.4 39.6 141.6 C40.2 144.8 42 146.4 43.8 145.6 C46 144 46.8 139.6 46.4 134.6 C46 130 44.6 125.6 42.8 121.6Z'],
+  ['adductors','M38.6 97.4 C42.4 100.6 46 103.8 48.8 107.4 C49 113.6 48.4 121.6 47 128.6 C45.6 124.6 44 121 42.7 118 C42.4 110.4 41 103.4 38.6 97.4Z'],
+  ['calves','M34.6 151 C32.4 156.6 31.8 163 32.8 169.6 C33.4 174.4 34.6 179 36 183 L37.6 182.6 C37.4 172 37 161 36.8 152Z'],
+  ['calves','M42 151 C44.4 155 45.4 160.4 44.8 166 C44.4 170 43.4 174 42 177.4 C41.2 169 41 160 40.6 152.4Z']];
+const FIG_BACK=[...FIG_ARMS,
+  ['traps','M49.6 25 C47 26 45.6 27.6 44.6 30 C42 32.8 36.6 34.6 31.6 35.6 C36 38 40 41.6 42.6 46 C45.4 51.6 47.8 58 49.6 65Z'],
+  ['rdelt','M31 36.2 C26 36.4 22.8 39.4 22.4 44 C22.1 48.6 22.9 52.6 24.8 55.6 C26.6 51 29.4 46 33.6 42.4 C34.6 41 34.2 38 31 36.2Z'],
+  ['uback','M34.8 41.6 C38 42.6 41 45.2 42.8 48.6 C44 51 45 53.6 45.8 56.2 C41 56.6 35.6 55.2 31.2 52.6 C29.8 50.8 29.6 48.8 30.4 47 C31.6 45 33 43 34.8 41.6Z'],
+  ['lats','M30.6 53.6 C35 56.6 40.6 58 46.2 57.6 C47.4 61.6 48.4 65.6 48.8 70 C47.4 75.6 44.8 80.6 41.4 85 C37.4 82.4 34.4 78.6 32.8 74 C31 67.6 30 60.4 30.6 53.6Z'],
+  ['lback','M49.5 71.4 L49.5 95.4 C47.4 94 45 92.4 43.4 90 C42.8 88.4 42.4 86.8 42.2 85.4 C45.6 81.2 48 76.6 49.5 71.4Z'],
+  ['obliques','M33 76.4 C34.8 80.2 37.6 83.4 41 85.8 C41.2 87.6 41.8 89.4 42.6 91 C39 91 35.4 89.8 32.6 87.6 C33.4 84 33.4 80.2 33 76.4Z'],
+  ['abductors','M32.2 88.8 C35.6 91 39.4 92 43.2 92 C42 94.4 39.2 96 36 97.6 C33.4 99 31 101 29.2 103.6 C29.4 98.4 30.6 93.2 32.2 88.8Z'],
+  ['glutes','M49.5 96.6 C47.6 95.4 45.8 94.2 44.4 92.8 C42.6 96 39.4 97.8 36.4 99.2 C32.2 101 29.2 104.4 28.6 109 C28.4 114 31.8 118.2 36.4 119.4 C41.4 120.4 46.6 118.6 49.5 114.6Z'],
+  ['hams','M29.6 113.6 C31.4 117.8 34.4 120.2 38.4 120.8 C38 129 37.4 138 35.8 147.4 C32.6 141 30 132 29.2 123 C28.9 119.2 29.2 116 29.6 113.6Z'],
+  ['hams','M39.6 120.9 C43.2 121 46.6 119.6 48.9 117.2 C48.6 127.6 47 138.6 44 147.6 C41.6 148 40 146.6 38 144.4 C39 136.6 39.6 129 39.6 120.9Z'],
+  ['calves','M34.6 151 C31.8 156.4 31.2 163.6 33 170 C34.4 173 37 173.4 38.4 170.6 C39.2 164.4 38.8 157.4 37.8 151.4 C36.8 150.2 35.6 150.2 34.6 151Z'],
+  ['calves','M39 151.2 C40 157.4 40.2 164.4 40 171.4 C41.4 174.6 44 174 45.2 170 C46.4 163.6 45.6 156.6 43.6 151 C42.2 149.8 40.4 150 39 151.2Z'],
+  ['calves','M34.4 173.6 C35.6 176 37.6 176.4 39.3 174.6 C41 176.6 43.2 176 44.4 173.6 C43.6 177.6 42.4 181.4 41.6 185 L37 185 C36.4 181.2 35.2 177.6 34.4 173.6Z'],
+  ['triceps','M25.2 56.4 C21.8 57.6 19.6 62 19.2 67 C19 70.6 19.4 73.6 20.2 76 C21.4 76.6 22.6 76.6 23.8 76 C26.2 72 28 66.4 28.1 61.6 C28 59.4 27 57.4 25.2 56.4Z']];
+// Muscles that sit deeper or aren't tracked: the neck and the kneecaps, drawn as part of the body so the outline reads as a person.
+const FIG_PLAIN={front:['M45.6 21 C46 25.4 47.6 30 49.7 34.2 L49.7 36 C47.4 35.8 46 35.4 45.4 34.6 C45.6 30 45.4 25.4 45.6 21 Z','M36.8 145.6 C38.6 144.8 40.6 145.2 41.6 146.6 C41.6 148.6 40.6 150.2 39 150.4 C37.4 150 36.6 148 36.8 145.6 Z'],back:[]};
+// lv: {muscle: 0..3}. opts.side: 'front' or 'back' for one figure, otherwise both. opts.night: for the forest stage.
+// opts.box: the part of the figure to show, as an SVG viewBox. opts.tap makes muscles tappable (data-mus); opts.sel outlines one.
 function bodySVG(lv,cls,opts={}){
-  const f=k=>{const v=lv[k]||0;return v>=3?'var(--hot)':v===2?'var(--hot2)':v===1?'var(--hot1)':'var(--mus)'};
-  const P=(k,d)=>`<path d="${d}" fill="${f(k)}"${opts.tap?` data-mus="${k}"`:''}${opts.sel===k?' class="msel"':''}/>`;
-  const side=g=>`<g>${g}</g><g transform="matrix(-1 0 0 1 100 0)">${g}</g>`;
-  const outline='M50 27 L46 27 Q40 29.5 33 31 Q24.5 32.5 22 40 Q20.5 46 20 53 Q18.5 60 18.3 66 Q15.2 73 15 80 L14.4 91 Q12.2 95 12.4 100 Q12.6 106 15 108 Q18 108.5 18.8 105 Q19.8 99 19.6 92.5 Q22.5 84 24 76 Q25.5 70 25.4 66 Q27.5 60 28.6 53 Q29.8 58 30.6 64 Q32.4 74 33.2 82 Q32 89 31.4 96 Q29.4 104 29.4 113 Q29.2 128 31 137 Q32.2 142 33 147 Q30.8 158 32.2 168 Q33.6 177 35.6 184 Q33.4 189 33.4 191.5 Q33.6 194 36 194 L43.6 194 Q45.4 193.5 45 190.5 Q44.2 187 43.6 184 Q45.6 172 45.6 162 Q45.4 153 45.6 147 Q47.2 132 48.4 118 Q49.2 110 50 104 Z';
-  const base=`<ellipse cx="50" cy="13" rx="7.4" ry="9.2"/><path d="M45.6 19 L45.2 28 L54.8 28 L54.4 19 Z"/>`+side(`<path d="${outline}"/>`);
-  const arms=P('sdelt','M28.5 32.2 Q22.8 34 22 41 Q21.8 46 23.4 50 Q23 42.5 26.8 36.5 Z')
-    +P('forearms','M22.6 70 Q17.6 73.5 16.2 82 L15.6 90.6 L19 91 Q22.4 82 24.4 71.4 Z');
-  const front=side(arms
-    +P('traps','M45.4 23.5 Q41 28.5 35 30.6 L45.4 30.6 Z')
-    +P('fdelt','M33 32.4 Q27 33 24.4 38.6 Q23.6 44.6 25.4 49 Q28.6 45.6 32.6 40.4 Z')
-    +P('uchest','M49.5 33 L40.4 32.4 Q35.2 33.4 33.4 38 L33.8 41 Q41 38.6 49.5 39.6 Z')
-    +P('chest','M49.5 40.6 Q41 39.6 33.8 42 Q31.4 48 33.8 52.6 Q41 56.6 49.5 54 Z')
-    +P('biceps','M26 50.4 Q21.6 54.4 20.8 61 Q21 66 22.6 68.4 Q26 64 27 58 Q27.6 53.4 26 50.4 Z')
-    +P('obliques','M34.2 54.6 Q32.8 64 34.2 76 Q36.2 86 42.4 92.4 L42.4 58.4 Q38.4 56.4 34.2 54.6 Z')
-    +P('abs','M43.6 56.6 h5.9 v6.6 h-5.9 Z')+P('abs','M43.6 64.6 h5.9 v6.8 h-5.9 Z')+P('abs','M43.6 72.8 h5.9 v7.2 h-5.9 Z')+P('abs','M43.6 81.4 L49.5 81.4 L49.5 98 Q46 96 44.4 89.6 Z')
-    +P('quads','M32.2 104 Q30 118 31.6 134 Q33.6 143 36.6 146.4 Q36.2 126 38.2 105 Z')
-    +P('quads','M39.2 104.4 Q37.2 124 39.6 145.8 L43.2 145.8 Q44.8 124 44 104.4 Z')
-    +P('quads','M44.6 126.6 Q47.2 134 46.2 144.6 Q44.4 147 44.2 142.4 Q43.8 134 44.6 126.6 Z')
-    +P('adductors','M45.2 104.6 L49.2 106 L48.2 124.6 Q46.2 120.6 45.2 114 Z')
-    +P('calves','M34.6 152 Q33 164 35.6 178 L37.8 178 Q38.8 164 37.6 152 Z')
-    +P('calves','M40.2 150.6 Q44.6 158 44.6 170 L42.6 176 Q40 164 40.2 150.6 Z'));
-  const back=side(arms
-    +P('traps','M50 21.6 L45.4 27 Q39 30 33.6 32 Q40 36 44.6 43 L50 60 Z')
-    +P('rdelt','M33 33 Q26.4 33.4 23.8 39 Q23.2 45 25.6 49 Q28 42.4 32.6 38.4 Z')
-    +P('uback','M44 44 Q38 39.4 33.2 39.4 Q30.8 44 32.6 49 Q39 51.6 46 51 Z')
-    +P('lats','M32.6 50.6 Q30.8 58 32.2 66 Q35.6 77 42.6 83 L45.8 72 Q44.8 60 46.4 52.6 Q39 53 32.6 50.6 Z')
-    +P('lback','M46.6 62 L49.5 62 L49.5 91.6 L45.4 91.6 Q44.6 78 46.6 62 Z')
-    +P('triceps','M26 49.4 Q21.6 53.4 20.8 60 Q21.2 66 23 69 Q26.6 63 27.6 56 Q27.6 51.4 26 49.4 Z')
-    +P('abductors','M33.6 84.6 Q31.6 90 32.4 96.4 Q38 92.6 44.6 92.2 Q43 87 43.6 84 Q38 85.6 33.6 84.6 Z')
-    +P('glutes','M32.4 98 Q31.4 106 34.4 112.6 Q42 116.6 49.5 112.6 L49.5 93.4 Q40 93 32.4 98 Z')
-    +P('hams','M33.6 115 Q32 129 35 144 L39.8 146 Q38.8 130 40 116 Z')
-    +P('hams','M41 116 Q40 130 41 146 L45.4 146 Q47.6 130 48 115.6 Z')
-    +P('calves','M35 151 Q32.8 160 35.6 171 Q38.8 173.6 40 167 Q40.2 157 39.2 151 Z')
-    +P('calves','M40.8 151 Q40.6 158 41.6 168 Q44.4 170.6 45.2 164 Q46 156 44.6 151 Z'));
-  const fig=g=>`<g fill="var(--body)">${base}</g><g stroke="var(--card)" stroke-width=".7" stroke-linejoin="round">${g}</g>`;
-  return `<svg class="${cls}" viewBox="10 2 180 194" aria-hidden="true">${fig(front)}<g transform="translate(100 0)">${fig(back)}</g></svg>`;
+  const g=opts.night?'n':'m',one=(list,plain)=>{
+    const half=`<g fill="url(#${g}b)">${FIG_BODY.map(d=>`<path d="${d}"/>`).join('')}</g><g class="seam">${plain.map(d=>`<path d="${d}" fill="url(#${g}0)"/>`).join('')}${list.map(([k,d])=>`<path d="${d}" fill="url(#${g}${Math.min(3,lv[k]||0)})"${opts.tap?` data-mus="${k}"`:''}${lv[k]||opts.sel===k?` class="${lv[k]?'lit':''}${opts.sel===k?' msel':''}"`:''}/>`).join('')}</g>`;
+    return `<g>${half}</g><g transform="matrix(-1 0 0 1 100 0)">${half}</g>`};
+  const F=()=>one(FIG_FRONT,FIG_PLAIN.front),B=()=>one(FIG_BACK,FIG_PLAIN.back);
+  return `<svg class="${cls}" viewBox="${opts.box||(opts.side?'10 1 80 197':'10 1 176 197')}" aria-hidden="true">${opts.side==='back'?B():F()}${opts.side?'':`<g transform="translate(96 0)">${B()}</g>`}</svg>`;
 }
-function exFig(name){const mm=musFor(name);if(!mm)return '';const lv={};mm.s.forEach(k=>lv[k]=1);mm.p.forEach(k=>lv[k]=3);return bodySVG(lv,'mfig')}
-function sessionFig(w){
-  const sc={},pc={};
-  for(const e of w.ex){const mm=musFor(e.n);if(!mm)continue;const n=e.sets.length;mm.p.forEach(k=>{sc[k]=(sc[k]||0)+n;pc[k]=(pc[k]||0)+n});mm.s.forEach(k=>{sc[k]=(sc[k]||0)+n*.5})}
-  const mx=Math.max(0,...Object.values(sc));if(!mx)return '';
-  const lv={};for(const k in sc){const r=sc[k]/mx;lv[k]=r>=.6?3:r>=.3?2:1}
-  const top=Object.entries(pc).sort((a,b)=>b[1]-a[1]);
-  return `<div class="card mcard">${bodySVG(lv,'mfig-lg')}<div class="grow"><h3 style="margin:0 0 6px">Muscles today</h3><ul class="mlist">${top.map(([k,n])=>`<li><span>${MUS_NAME[k]}</span><span class="muted">${n} sets</span></li>`).join('')}</ul><div class="muted mleg"><i style="background:var(--hot)"></i>main <i style="background:var(--hot1)"></i>helping</div></div></div>`;
+// Which side of the body a set of lit muscles is mostly on, for the places that only have room for one figure.
+const FIG_BACKSIDE=['traps','rdelt','uback','lats','lback','glutes','hams','triceps','calves'],FIG_FRONTSIDE=['uchest','chest','fdelt','biceps','abs','obliques','quads','adductors','calves'];
+const figSide=lv=>{const sum=ks=>ks.reduce((a,k)=>a+Math.max(0,(lv[k]||0)-1),0);return sum(FIG_BACKSIDE)>sum(FIG_FRONTSIDE)?'back':'front'};
+// The large figure on a stage, framed on what's being trained: the torso, the legs on a leg day, or the whole body when
+// it's a real mix. show asks for one of them by name. Legs show from the front, unless the session is all hamstrings and glutes.
+const FIG_LEGS=['quads','hams','glutes','adductors','calves'],FIG_CORE=['abs','obliques','lback'];
+function stageFig(lv,show=''){
+  let legs=0,top=0;for(const k in lv){const n=Math.max(0,lv[k]-1);if(FIG_LEGS.includes(k))legs+=n;else if(!FIG_CORE.includes(k))top+=n}
+  const share=legs+top?legs/(legs+top):0,frame=show||(share>=.65?'legs':share>=.3?'whole':'torso');
+  const side=frame==='legs'?(lv.quads||0)>=2||(lv.quads||0)>=Math.max(lv.hams||0,lv.glutes||0)?'front':'back':figSide(lv);
+  return `<div class="stagefig ${frame}">${bodySVG(lv,'',{night:true,side,box:frame==='legs'?'14 82 72 100':''})}</div>`;
+}
+// How strongly each muscle is lit for a list of exercises, by its share of the sets. top: main muscles with their sets, most first.
+function musLevels(ex){
+  const sc={},pc={},lv={};
+  for(const e of ex||[]){const mm=musFor(e.n);if(!mm)continue;const n=Array.isArray(e.sets)?e.sets.length:num(e.s)||0;mm.p.forEach(k=>{sc[k]=(sc[k]||0)+n;pc[k]=(pc[k]||0)+n});mm.s.forEach(k=>{sc[k]=(sc[k]||0)+n*.5})}
+  const mx=Math.max(0,...Object.values(sc));for(const k in sc){const r=mx?sc[k]/mx:0;lv[k]=r>=.6?3:r>=.3?2:1}
+  return {lv,top:Object.entries(pc).sort((a,b)=>b[1]-a[1])};
+}
+function exFig(name){const mm=musFor(name);if(!mm)return '';const lv={};mm.s.forEach(k=>lv[k]=1);mm.p.forEach(k=>lv[k]=3);return bodySVG(lv,'mfig',{side:figSide(lv)})}
+// The top of the Workout tab: pick the day and session, then what it is, the muscles it's for, and how far along you are.
+function workoutStage(w,id,picker){
+  const {lv,top}=musLevels(w.ex),live=wLive(w),done=w.ex.reduce((a,e)=>a+e.sets.filter(s=>s.d).length,0),all=w.ex.reduce((a,e)=>a+e.sets.length,0),lowSleep=num((S.days[w.date]||{}).sleep)&&num(S.days[w.date].sleep)<6,[name,sub]=stageName(w.title);
+  const acts=S.reorder?'':[live&&!w.done&&!w.off?`<button class="small ${lowSleep?'primary':''}" data-act="offask">Off day</button>`:'',live?`<button class="small" data-act="wreset">${done||w.done?'Reset':'Undo start'}</button>`:'',`<button class="small withico" data-act="reorder">${ico('order')}Reorder</button>`].join('');
+  return `<section class="stage night wstage ${live?'live':''}">${stageFig(lv)}${picker}
+    <div class="stagetxt"><h2>${esc(name)}</h2><div class="muted">${sub?esc(sub)+'<br>':''}${live?`${done} of ${all} sets${w.done?' · finished ✓':''}`:`${w.ex.length} lifts · ${all} sets`}</div></div>
+    ${live?bar(done,all||1):top.length?`<ul class="mlist" aria-label="Sets per muscle in this session">${top.slice(0,6).map(([k,n])=>`<li><span>${MUS_NAME[k]}</span><span>${n}</span></li>`).join('')}</ul>`:''}
+    ${w.done?summary(w,id,done):''}${acts?`<div class="row wrap actions">${acts}</div>`:''}
+    ${live||S.reorder?'':'<button class="primary big" data-act="wstart">Start workout</button>'}</section>`;
 }
 
 function viewWorkout(){
@@ -98,36 +138,30 @@ function viewWorkout(){
   const P=PROG(),lbl=k=>{const dn=P.sched.map((x,i)=>x===k?DAYNAMES[i]:null).filter(Boolean);return P.days[k].t+(dn.length?` (${dn.join(', ')})`:'')};
   const opts=[...P.order.filter(k=>P.days[k]).map(k=>[k,lbl(k)]),['rest','Rest day']];
   if(S.wp!=='rest'&&!P.days[S.wp]){const lw=S.workouts[wid(S.wd,S.wp)];if(lw)opts.unshift([S.wp,lw.title||'Logged workout']);else S.wp='rest'}
-  let h=`<div class="card"><div class="grid2 wsel"><label class="f">Date<input type="date" id="wdate" value="${S.wd}" max="${today()}"></label>
-    <label class="f">Session<select id="wprog">${opts.map(([v,l])=>`<option value="${esc(v)}" ${S.wp===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label></div></div>`;
-  if(S.wp==='rest')return h+`<div class="card"><h2>Rest day</h2><p>Recovery is when you grow. Get a walk in or hit 8–10k steps, eat your protein, and sleep 7.5+ hours.</p><p class="muted">Want to train anyway? Pick a session above.</p></div>`;
+  const picker=`<div class="wsel"><input type="date" id="wdate" value="${S.wd}" max="${today()}" aria-label="Date"><select id="wprog" aria-label="Session">${opts.map(([v,l])=>`<option value="${esc(v)}" ${S.wp===v?'selected':''}>${esc(l)}</option>`).join('')}</select></div>`;
+  if(S.wp==='rest')return `<section class="stage night wstage"><div class="stagefig">${bodySVG({},'',{night:true,side:'back'})}</div>${picker}<div class="stagetxt"><h2>Rest day</h2><p class="muted" style="max-width:270px">Recovery is when you grow. Get a walk in or hit 8–10k steps, eat your protein, and sleep 7.5+ hours.</p><p class="muted">Want to train anyway? Pick a session above.</p></div></section>`;
   const w=curWorkout(),id=wid(w.date,w.prog);
-  const doneSets=w.ex.reduce((a,e)=>a+e.sets.filter(s=>s.d).length,0),allSets=w.ex.reduce((a,e)=>a+e.sets.length,0);
-  h+=`<div class="row between" style="margin:8px 4px"><div><b>${esc(w.title)}</b><div class="muted">${doneSets}/${allSets} sets${w.done?' · finished ✓':''}</div></div>${S.reorder?'':`<div class="row">${wLive(w)&&!w.done&&!w.off?`<button class="small ${num((S.days[w.date]||{}).sleep)&&num(S.days[w.date].sleep)<6?'primary':''}" data-act="offask">Off day</button>`:''}${wLive(w)?`<button class="small" data-act="wreset">${doneSets||w.done?'Reset':'Undo start'}</button>`:''}<button class="small" data-act="reorder"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M8 4 4.5 7.5M8 4l3.5 3.5M16 20V4M16 20l-3.5-3.5M16 20l3.5-3.5"/></svg>Reorder</button></div>`}</div>`;
+  let h=workoutStage(w,id,picker);
   if(S.reorder){
-    h+=`<div class="card"><div class="row between"><h2 style="margin:0">Drag ⠿ to match your order</h2><button class="small primary" data-act="reorder">Done</button></div>
-      <ul class="list" id="rlist" style="margin-top:6px">${w.ex.map((e,i)=>{const d=e.sets.filter(x=>x.d).length;return `<li class="ritem" data-ri="${i}"><span class="handle" aria-label="drag">⠿</span><div class="grow">${esc(e.n)}<div class="muted">${d}/${e.sets.length} sets</div></div><button class="small" data-act="mv" data-i="${i}" data-v="-1" ${i===0?'disabled':''}>↑</button><button class="small" data-act="mv" data-i="${i}" data-v="1" ${i===w.ex.length-1?'disabled':''}>↓</button></li>`}).join('')}</ul>
+    h+=`<div class="card"><div class="row between"><h2 style="margin:0">Drag to match your order</h2><button class="small primary" data-act="reorder">Done</button></div>
+      <ul class="list" id="rlist" style="margin-top:6px">${w.ex.map((e,i)=>{const d=e.sets.filter(x=>x.d).length;return `<li class="ritem" data-ri="${i}"><span class="handle" aria-label="drag">${ico('grip')}</span><div class="grow">${esc(e.n)}<div class="muted">${d}/${e.sets.length} sets</div></div><button class="small icon" data-act="mv" data-i="${i}" data-v="-1" ${i===0?'disabled':''} aria-label="Move up">${ico('up')}</button><button class="small icon" data-act="mv" data-i="${i}" data-v="1" ${i===w.ex.length-1?'disabled':''} aria-label="Move down">${ico('down')}</button></li>`}).join('')}</ul>
       <div class="muted" style="margin-top:6px">Only changes today’s workout. Next week starts in the planned order again.</div></div>`;
     return h;
   }
-  h+=`<div style="margin:0 4px">${bar(doneSets,allSets||1)}</div>`;
-  h+=sessionFig(w);
-  if(w.done)h+=summary(w,id);
   // Before you start, every exercise stays folded (you can still tap one to open it) and Start workout is the main button.
   // Once started, one exercise is open at a time and it follows you: the first one with sets left, unless you tap another.
   const live=wLive(w),pick=S.exOpen!=null&&w.ex[S.exOpen]?S.exOpen:-1;
-  if(!live)h+=`<button class="primary big" data-act="wstart">Start workout</button>`;
   const open=live&&pick<0?w.ex.findIndex(setsLeft):pick;
   if(live&&!w.done){
-    if(isOff(w))h+=`<div class="muted" style="margin:0 4px 8px">Off day: ${w.off==='light'?'about 10% lighter on the heavy lifts':'one less set on each exercise'}. Next time aims from your last normal session.${w.off==='light'?' <button class="small link" data-act="offday" data-v="normal">Back to normal</button>':''}</div>`;
+    if(isOff(w))h+=`<div class="banner" style="margin:0">Off day: ${w.off==='light'?'about 10% lighter on the heavy lifts':'one less set on each exercise'}. Next time aims from your last normal session.${w.off==='light'?' <button class="small link" data-act="offday" data-v="normal">Back to normal</button>':''}</div>`;
     else{const k=offTrigger(w,id);if(k!=null||S.offAsk)h+=offCard(w,k)}
   }
   w.ex.forEach((e,i)=>{h+=exCard(w,id,i,i===open)});
   if(S.addEx){const pk=addPick(),d=addDefaults(S.addNew?'':pk);
     h+=`<div class="card"><div class="row between" style="margin-bottom:10px"><h2 style="margin:0">Add exercise</h2><button class="small" data-act="axclose">Cancel</button></div>${addPicker(pk)}<div class="grid3" style="margin-top:8px"><input id="axs" type="number" inputmode="numeric" value="${d.s}" placeholder="sets" aria-label="Sets"><input id="axr" value="${esc(d.r)}" placeholder="reps (8-12)" aria-label="Rep range"><button class="primary" data-act="axadd">Add</button></div></div>`}
-  else h+=`<button data-act="axopen" style="width:100%;margin:4px 0">+ Add exercise</button>`;
+  else h+=`<div class="addrow"><button class="withico" data-act="axopen">${ico('plus')}Add exercise</button></div>`;
   h+=cardioCard(w.date);
-  h+=`<button class="primary" data-act="finish" style="width:100%;padding:12px">${w.done?'Update finished workout':'Finish workout'}</button>`;
+  h+=`<div class="finrow"><button class="${live&&!w.done?'primary ':''}big" data-act="finish">${w.done?'Update finished workout':'Finish workout'}</button></div>`;
   return h;
 }
 // Optional 20 minute incline walk. One tap logs 20 minutes as the day's cardio (the same field as Cardio under Today > Body).
@@ -297,26 +331,28 @@ function nextOpen(w,i){
 }
 function exCard(w,id,i,open){
   const e=w.ex[i],{last,stall,tg}=targetOf(w,id,e),done=e.sets.filter(s=>s.d).length,tag=e.ss?`<span class="tag ${ssOn(w,e)?'':'off'}" data-act="sstoggle" data-i="${i}" role="button" ${open?'tabindex="0" ':''}aria-label="${ssOn(w,e)?'Turn off':'Turn on'} the superset for today">${esc(e.ss)}${w.ex.filter((x,j)=>x.ss===e.ss&&j<=i).length}</span>`:'';
-  if(!open)return `<button class="card exrow ${done===e.sets.length?'exdone':''}" data-act="exopen" data-i="${i}"><span class="grow"><b>${tag}${esc(e.n)}</b><span class="muted">${done===e.sets.length?setsDone(e).map(s=>`${wText({w:num(s.w)||0},e.n)}×${s.r}`).join(' · '):tg?'Today: '+targetText(tg,e.n):`${e.sets.length} × ${esc(e.r)}`}</span></span><span class="excount">${done}/${e.sets.length}${done===e.sets.length?' ✓':''}</span></button>`;
+  if(!open)return `<button class="card exrow ${done===e.sets.length?'exdone':''}" data-act="exopen" data-i="${i}"><span class="grow"><b>${tag}${esc(e.n)}</b><span class="muted">${done===e.sets.length?setsDone(e).map(s=>`${wText({w:num(s.w)||0},e.n)}×${s.r}`).join(' · '):tg?targetText(tg,e.n):`${e.sets.length} × ${esc(e.r)}`}</span></span><span class="excount">${done===e.sets.length?ico('check'):`${done}/${e.sets.length}`}</span></button>`;
   const now=e.sets.findIndex(s=>!s.d),inp=(j,f,s,cls='')=>{const t=tg&&tg[j];return `<input class="${cls}" type="number" inputmode="${f==='w'?'decimal':'numeric'}" ${f==='w'?'step="2.5"':''} data-w="${i}" data-s="${j}" data-f="${f}" value="${s[f]}" placeholder="${f==='w'?(t?(t.w?(t.add||bwLift(e.n)?'+'+t.w:t.w):'BW'):'lbs'):(t?t.r:'reps')}" aria-label="Set ${j+1} ${f==='w'?'weight':'reps'}">`};
-  const stepper=(j,f,s,unit,by)=>`<div class="stp"><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="-${by}" aria-label="${by} less">−</button><label>${inp(j,f,s)}<span>${unit}</span></label><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="${by}" aria-label="${by} more">+</button></div>`;
-  let h=`<div class="card exopen ${done===e.sets.length?'exdone':''}"><div class="row between"><div class="grow"><b>${tag}${esc(e.n)}</b><div class="muted">${e.sets.length} × ${esc(e.r)} · rest ${Math.floor(restOf(w,e)/60)}:${pad(restOf(w,e)%60)}</div></div>${exFig(e.n)}<button class="small" data-act="swap" data-i="${i}">Swap</button></div>`;
+  const stepper=(j,f,s,unit,by)=>`<div class="stp"><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="-${by}" aria-label="${by} less">${ico('minus')}</button><label>${inp(j,f,s)}<span>${unit}</span></label><button data-act="step" data-i="${i}" data-j="${j}" data-f="${f}" data-v="${by}" aria-label="${by} more">${ico('plus')}</button></div>`;
+  let h=`<div class="card exopen ${done===e.sets.length?'exdone':''}"><div class="exhead"><div class="grow"><div class="exname">${tag}${esc(e.n)}</div><div class="muted">${e.sets.length} × ${esc(e.r)} · rest ${Math.floor(restOf(w,e)/60)}:${pad(restOf(w,e)%60)}</div>`;
   // The program note stays on one line; tap it to read the rest.
   {const nt=exNote(w,e),k=liftKey(e.n),op=S.noteOpen&&S.noteOpen[k];if(nt)h+=`<div class="exnote muted ${op?'open':''}" data-act="notetog" data-k="${esc(k)}" role="button" tabindex="0" aria-expanded="${op?'true':'false'}">${esc(nt)}</div>`}
-  if(S.swap===i){const {mine,more}=swapChoices(e),pick=S.swapNew?'__new':S.swapPick||mine[0]||more[0];
-    h+=`<div class="banner">${swapPicker(e)}<div class="muted swapprev" style="margin-top:8px">${swapPreview(w,i,pick)}</div><div class="row wrap" style="margin-top:8px">${e.ti!=null?`<button class="small" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small primary" data-act="swapone" data-i="${i}">Today only</button><button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`}
   // Last time, then today's target with its reason in a few words ("+1 rep", "+10 lbs"). Off days and stalls get one short line.
   const why=offLight(w,e)||w.off==='light'?offHint(e,tg):hint(last,withJump(e,w.prog),stall),line=!tg||!last||/class="warn"|^Off day/.test(why);
-  h+=`<div class="muted" style="margin-top:6px">${last?`Last ${short(last.date)}: ${targetText(last.sets.map(s=>({w:num(s.w)||0,r:num(s.r)})),e.n)}`:'No history yet.'}</div>`
+  h+=`<div class="exmeta"><div class="muted">${last?`Last ${short(last.date)}: ${targetText(last.sets.map(s=>({w:num(s.w)||0,r:num(s.r)})),e.n)}`:'No history yet.'}</div>`
     +(tg?`<div class="target">Today: <b>${targetText(tg,e.n)}</b>${line?'':` <span class="why">${why}</span>`}</div>`:'')
     +(line&&why?`<div class="hint">${why}</div>`:'')
     +(tiredIn(w,e.n)?`<div class="muted" style="margin-top:4px">Tired from ${esc(w.tired[liftKey(e.n)])} earlier: next time’s target stays put.</div>`:'')
-    +`${warmLine(w,i,tg)}<div class="setlist">`;
+    +`</div>`;
+  h+=`</div>${exFig(e.n)}</div>`;
+  if(S.swap===i){const {mine,more}=swapChoices(e),pick=S.swapNew?'__new':S.swapPick||mine[0]||more[0];
+    h+=`<div class="banner">${swapPicker(e)}<div class="muted swapprev" style="margin-top:8px">${swapPreview(w,i,pick)}</div><div class="row wrap" style="margin-top:8px">${e.ti!=null?`<button class="small" data-act="swapall" data-i="${i}">Always</button>`:''}<button class="small primary" data-act="swapone" data-i="${i}">Today only</button><button class="small" data-act="exdel" data-i="${i}">Remove exercise</button><button class="small link" data-act="swapx">Cancel</button></div></div>`}
+  h+=`${warmLine(w,i,tg)}<div class="setlist">`;
   e.sets.forEach((s,j)=>{
     // The set you're on gets big − / + controls and a wide Done button. The others stay as compact rows you can still edit.
     if(j===now)h+=`<div class="setnow"><div class="setlabel">Set ${j+1} of ${e.sets.length}</div><div class="stps">${stepper(j,'w',s,'lbs',5)}${stepper(j,'r',s,'reps',1)}</div><div class="plates" id="pl${i}" data-j="${j}">${platesLine(w,i,j)}</div><button class="primary big" data-act="setdone" data-i="${i}" data-j="${j}">Done</button></div>`;
-    else h+=`<div class="setrow ${s.d?'isdone':''}"><span>${j+1}</span>${inp(j,'w',s)}${inp(j,'r',s)}<button data-act="setdone" data-i="${i}" data-j="${j}">${s.d?'✓':'Done'}</button></div>`});
-  return h+`</div><div class="row" style="margin-top:8px"><button class="small" data-act="setadd" data-i="${i}">+ Set</button><button class="small" data-act="setdel" data-i="${i}">− Set</button><button class="small" data-act="rest" data-v="${restOf(w,e)}">Rest timer</button></div></div>`;
+    else h+=`<div class="setrow ${s.d?'isdone':''}"><span>${j+1}</span>${inp(j,'w',s)}${inp(j,'r',s)}<button data-act="setdone" data-i="${i}" data-j="${j}" aria-label="${s.d?`Set ${j+1} done. Tap to undo`:`Set ${j+1} done`}">${s.d?ico('check'):'Done'}</button></div>`});
+  return h+`</div><div class="row wrap exfoot"><button class="small" data-act="setadd" data-i="${i}">+ Set</button><button class="small" data-act="setdel" data-i="${i}">− Set</button><button class="small" data-act="rest" data-v="${restOf(w,e)}">Rest timer</button><button class="small" data-act="swap" data-i="${i}">Swap</button></div></div>`;
 }
 // True when this exercise entry beats every earlier session of the same lift (same kind: weighted or bodyweight).
 function isBest(b,name,date,id){const prev=bestOf(liftHistory(name,date,id).filter(x=>x.bw===b.bw));return !!prev&&b.v>prev.v+0.01}
@@ -330,13 +366,13 @@ function summary(w,id){
   const both=o=>({ex:(o.ex||[]).filter(e=>setsDone(e).length&&(o===w?prev[1]:w).ex.some(x=>sameLift(x.n,e.n)&&setsDone(x).length))});
   const pv=prev?volumeOf(both(prev[1])):0,dv=pv?Math.round((volumeOf(both(w))/pv-1)*100):null;
   const mins=minutesOf(w);
-  return `<div class="banner"><b>Workout finished ✓</b><div>Total volume: ${fmt(vol)} lbs${dv!=null?` (${dv>=0?'+':''}${dv}% vs ${short(prev[1].date)} on the same lifts)`:''}${mins?` · ${mins} min`:''}</div>${prs.length?`<div class="good">New bests: ${prs.map(esc).join(', ')}</div>`:''}</div>`;
+  return `<div class="finish"><div class="gauges"><div class="gauge"><span>Total volume</span><b>${fmt(vol)}</b><small>lbs</small></div>${mins?`<div class="gauge"><span>Time</span><b>${mins}</b><small>min</small></div>`:''}${dv!=null?`<div class="gauge"><span>Volume change</span><b>${dv>=0?'+':'−'}${Math.abs(dv)}%</b><small>vs ${short(prev[1].date)}, same lifts</small></div>`:''}</div>${prs.length?`<div class="good">New bests: ${prs.map(esc).join(', ')}</div>`:''}</div>`;
 }
 
 // Weigh-ins and their 7-day average for the last `days` days.
 function weightSeries(days=90){
   const end=today(),start=addDays(end,1-days),dots=[],avgp=[];
-  for(let i=0;i<days;i++){const k=addDays(start,i),w=num(S.days[k]&&S.days[k].weight);if(w)dots.push([i,w]);
+  for(let i=0;i<days;i++){const k=addDays(start,i),w=num(S.days[k]&&S.days[k].weight);if(w)dots.push([i,w,`${short(k)} · ${r1(w)} lbs`]);
     const win=[];for(let j=0;j<7;j++){const v=num(S.days[addDays(k,-j)]&&S.days[addDays(k,-j)].weight);if(v)win.push(v)}if(win.length>=3&&w)avgp.push([i,avg(win)])}
   return {dots,avgp,start,end};
 }

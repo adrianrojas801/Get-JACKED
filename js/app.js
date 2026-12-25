@@ -244,32 +244,34 @@ function remindersCard(){
 
 // ---------- sign-in screens ----------
 function authScreen(mode,msg){
-  document.body.classList.add('signedout');
-  const box=$('#auth');
+  document.body.classList.add('signedout');document.body.classList.remove('booting');
+  // The figure behind the form: a full back day, the same drawing the app opens on.
+  $('#auth').innerHTML=`<div class="stagefig">${bodySVG({lats:3,uback:3,traps:2,rdelt:2,triceps:1,sdelt:1,lback:1},'',{night:true,side:'back'})}</div><div class="authbox"></div>`;
+  const box=$('#auth .authbox');
   if(mode==='setpw'){
-    box.innerHTML=`<div class="card"><h2>Set your password</h2><div class="muted">Pick a password you’ll use to sign in on your phone.</div>
+    box.innerHTML=`<h2>Set your password</h2><div class="muted">Pick a password you’ll use to sign in on your phone.</div>
      <form id="pwform"><label class="f">New password<input id="np1" type="password" autocomplete="new-password" required minlength="8"></label>
      <label class="f">Confirm password<input id="np2" type="password" autocomplete="new-password" required minlength="8"></label>
-     <div class="err" id="aerr">${esc(msg||'')}</div><button class="primary" type="submit">Save password</button></form></div>`;
+     <div class="err" id="aerr">${esc(msg||'')}</div><button class="primary" type="submit">Save password</button></form>`;
     $('#pwform').onsubmit=async e=>{e.preventDefault();const a=$('#np1').value,b=$('#np2').value;if(a!==b){$('#aerr').textContent='Passwords don’t match.';return}
       const {error}=await SB.auth.updateUser({password:a});if(error){$('#aerr').textContent=error.message||'Couldn’t save it.';return}
       history.replaceState(null,'',location.pathname);start()};
     return;
   }
   if(mode==='forgot'){
-    box.innerHTML=`<div class="card"><h2>Reset password</h2><div class="muted">We’ll email you a link to set a new password.</div>
+    box.innerHTML=`<h2>Reset password</h2><div class="muted">We’ll email you a link to set a new password.</div>
      <form id="fform"><label class="f">Email<input id="fem" type="email" autocomplete="email" required></label><div class="err" id="aerr">${esc(msg||'')}</div>
-     <button class="primary" type="submit">Send link</button><button type="button" class="link" id="back">Back to sign in</button></form></div>`;
+     <button class="primary" type="submit">Send link</button><button type="button" class="link" id="back">Back to sign in</button></form>`;
     $('#back').onclick=()=>authScreen('login');
     $('#fform').onsubmit=async e=>{e.preventDefault();const {error}=await SB.auth.resetPasswordForEmail($('#fem').value.trim(),{redirectTo:location.origin+location.pathname});
       $('#aerr').className=error?'err':'ok';$('#aerr').textContent=error?(error.message||'Couldn’t send it.'):'Check your email for the link.'};
     return;
   }
-  box.innerHTML=`<div class="card"><h2>Get Jacked</h2><div class="muted">Sign in with the account you were given.</div>
+  box.innerHTML=`<h1>Get Jacked</h1><div class="muted">Sign in with the account you were given.</div>
    <form id="lform"><label class="f">Email<input id="lem" type="email" autocomplete="email" required></label>
    <label class="f">Password<input id="lpw" type="password" autocomplete="current-password" required></label>
    <div class="err" id="aerr">${esc(msg||'')}</div><button class="primary" type="submit" id="lbtn">Sign in</button>
-   <button type="button" class="link" id="forgot">Forgot password?</button></form></div>`;
+   <button type="button" class="link" id="forgot">Forgot password?</button></form>`;
   $('#forgot').onclick=()=>authScreen('forgot');
   $('#lform').onsubmit=async e=>{e.preventDefault();$('#lbtn').disabled=true;$('#aerr').textContent='';
     const {error}=await SB.auth.signInWithPassword({email:$('#lem').value.trim(),password:$('#lpw').value});

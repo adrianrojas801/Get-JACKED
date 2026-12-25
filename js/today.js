@@ -34,7 +34,7 @@ function foodLog(d){
   const food=d.food||[];if(!food.length)return '<div id="flog"></div>';
   const open=S.logOpen===S.dk||food.length<=LOG_SHOW+1,from=open?0:food.length-LOG_SHOW;
   const row=(f,i)=>S.fedit&&S.fedit.k===S.dk&&S.fedit.i===i?foodEditor(f,i)
-    :`<li data-fn="${esc(f.n)}"><button class="fline grow" data-act="fedit" data-i="${i}">${esc(f.n)}${(f.q||1)!==1?` <b>×${f.q}</b>`:''}<div class="muted">${fmt(f.c*(f.q||1))} cal · ${r1(f.p*(f.q||1))} g</div></button><button class="small" data-act="fq" data-i="${i}" data-v="-1" aria-label="One less ${esc(f.n)}">−</button><button class="small" data-act="fq" data-i="${i}" data-v="1" aria-label="One more ${esc(f.n)}">+</button></li>`;
+    :`<li data-fn="${esc(f.n)}"><button class="fline grow" data-act="fedit" data-i="${i}">${esc(f.n)}${(f.q||1)!==1?` <b>×${f.q}</b>`:''}<div class="muted">${fmt(f.c*(f.q||1))} cal · ${r1(f.p*(f.q||1))} g</div></button><button class="small icon" data-act="fq" data-i="${i}" data-v="-1" aria-label="One less ${esc(f.n)}">${ico('minus')}</button><button class="small icon" data-act="fq" data-i="${i}" data-v="1" aria-label="One more ${esc(f.n)}">${ico('plus')}</button></li>`;
   return `<div id="flog"><div class="row between"><h3>Logged · ${food.length}</h3>${food.length>LOG_SHOW+1?`<button class="link" data-act="logall" aria-expanded="${open}">${open?'Show less':`Show all ${food.length}`}</button>`:''}</div>`
     +`<ul class="list">${food.map((f,i)=>i>=from?row(f,i):'').join('')}</ul></div>`;
 }
@@ -91,28 +91,29 @@ function filterFoods(){
 }
 // Where each kind of food button gets its list. The click handler and refreshFood both read from here.
 const FOOD_SRC={preset:()=>presets(),recent:()=>recentFoods(S.dk),quick:()=>topFoods(S.dk),hist:()=>foodHits()};
-const chip=(act,i,p,d)=>{const q=pq(d,p);return `<button class="${q?'has':''}" data-act="${act}" data-i="${i}">${esc(p.n)}<br><span class="muted">${p.c} cal · ${p.p}g</span><span class="qn">×${q}</span></button>`};
+const chip=(act,i,p,d)=>{const q=pq(d,p);return `<button class="${q?'has':''}" data-act="${act}" data-i="${i}">${esc(p.n)}<br><span class="muted">${p.c} cal · ${p.p}g</span><span class="qn">×${q}</span><span class="addon" aria-hidden="true">${ico('plus')}</span></button>`};
 // After a food tap: update the totals, rings, log and button counts in place, without redrawing the screen.
 function refreshFood(d,changed){
   if(!$('.fsum')||!$('#flog')){render();return}
   app.querySelectorAll('.fsum').forEach(x=>{x.outerHTML=foodSum(d,T())});$('#flog').outerHTML=foodLog(d);
-  {const hr=$('#hero');if(hr)hr.outerHTML=hero(d,T())}
+  // The rings move from where they were to the new total.
+  {const hr=$('#hero');if(hr){const was=[...hr.querySelectorAll('.arc')].map(a=>a.style.strokeDashoffset);hr.outerHTML=hero(d,T());
+    $('#hero').querySelectorAll('.arc').forEach((a,i)=>{const to=a.style.strokeDashoffset;if(was[i]===to)return;a.style.strokeDashoffset=was[i];a.getBoundingClientRect();a.style.strokeDashoffset=to})}}
   if(changed){const li=[...$('#flog').querySelectorAll('li')].find(l=>l.dataset.fn===changed);if(li)li.classList.add('pop')}
   app.querySelectorAll('.chips button[data-i]').forEach(c=>{const src=FOOD_SRC[c.dataset.act],p=src&&src()[+c.dataset.i];if(!p)return;const q=pq(d,p);c.classList.toggle('has',q>0);const sp=c.querySelector('.qn');if(sp)sp.textContent='×'+q});
 }
-// Weight, steps and creatine are always there. The rest only show if you've used them lately, or under More.
-const BODY_MORE=[['sleep','Sleep (hrs)','7.5','0.1',14],['cardio','Cardio (min)','20','1',14]];
-const usedLately=(f,days)=>{for(let i=0;i<days;i++){const d=S.days[addDays(today(),-i)];if(d&&num(d[f])!=null)return true}return false};
+// Everything you can log about the day, always in the same place. Measurements are every 2 weeks, so they're one small row
+// that shows the last numbers in gray, and says how to measure when it's time.
 function bodyCard(k,d){
   const fld=(f,l,ph,step='0.1')=>`<label class="f">${l}<input type="number" inputmode="decimal" step="${step}" data-day="${f}" value="${d[f]??''}" placeholder="${ph}"></label>`;
-  const lastW=(()=>{const ks=Object.keys(S.days).filter(x=>x<k&&num(S.days[x].weight)).sort();const lw=ks.length?num(S.days[ks[ks.length-1]].weight):(cfg().profile&&cfg().profile.weight);return lw?Number(lw).toFixed(1):'lbs'})();
-  const measOn=S.bodyMore||MEAS.some(([f])=>num(d[f])!=null)||(k===today()&&measDue()&&measDays().length>0);
-  const shown=BODY_MORE.filter(([f,,,,days])=>S.bodyMore||num(d[f])!=null||usedLately(f,days)),hidden=BODY_MORE.length-shown.length;
-  const more=[...BODY_MORE.filter(m=>!shown.includes(m)).map(m=>m[1].split(' ')[0].toLowerCase()),...(measOn?[]:['measurements'])].join(', ');
+  const before=Object.keys(S.days).filter(x=>x<k).sort(),lastOf=f=>{for(let i=before.length-1;i>=0;i--){const v=num(S.days[before[i]][f]);if(v)return v}return null};
+  const lw=lastOf('weight')||(cfg().profile&&cfg().profile.weight),due=k===today()&&measDue(),ds=measDays();
+  const when=due?'Due now':k===today()&&ds.length?'Next '+short(addDays(ds[ds.length-1].date,14)):'';
   return `<div class="card"><div class="row between"><h2 style="margin:0">Body</h2><label class="check"><input type="checkbox" data-day="creatine" ${d.creatine?'checked':''}> Creatine</label></div>
-    <div class="grid2" style="margin-top:10px">${fld('weight',k===today()?'Weight this morning (lbs)':'Weight (lbs)',lastW)}${fld('steps','Steps','8000','1')}${shown.map(([f,l,ph,st])=>fld(f,l,ph,st)).join('')}</div>
-    ${measOn?`<h3>${k===today()&&measDue()?'Measurement day (every 2 weeks)':'Measurements (in)'}</h3><div class="grid2">${MEAS.map(([f,l,where])=>fld(f,l,where)).join('')}</div>`:''}
-    ${hidden||S.bodyMore||!measOn?`<button class="link" data-act="bodymore" style="margin-top:6px">${S.bodyMore?'Show less':more.charAt(0).toUpperCase()+more.slice(1)}</button>`:''}</div>`;
+    <div class="grid2 nums" style="margin-top:18px">${fld('weight','Weight (lbs)',lw?Number(lw).toFixed(1):'lbs')}${fld('steps','Steps','8000','1')}${fld('sleep','Sleep (hrs)','7.5')}${fld('cardio','Cardio (min)','20','1')}</div>
+    <div class="row between measrow"><h3>Measurements (in)</h3>${when?`<span class="muted">${when}</span>`:''}</div>
+    <div class="nums four">${MEAS.map(([f,l])=>fld(f,l,lastOf(f)||'–')).join('')}</div>
+    ${due?'<div class="muted" style="margin-top:12px">Every 2 weeks. Chest at the nipple line, shoulders at the widest point, arm flexed at its peak, waist at the belly button.</div>':''}</div>`;
 }
 // ---------- getting set up ----------
 // A short checklist on Today for anyone who hasn't done the basics yet. It goes away when they're done, or on Hide.
@@ -120,30 +121,52 @@ const firstSteps=()=>[
   ['Log a workout',Object.values(S.workouts).some(trained),'Tap Open workout and log your sets.'],
   ['Weigh in',Object.values(S.days).some(d=>d&&num(d.weight)),'In the morning, before you eat. It goes under Body.'],
   ['Log a day of food',Object.values(S.days).some(d=>d&&(d.food||[]).length),'Tap a food under Food, or Add foods for the full list.'],
-  ['Take your starting measurements',measDays().length>0,'Under Body, tap the link at the bottom.']];
+  ['Take your starting measurements',measDays().length>0,'At the bottom of Body.']];
 function firstStepsCard(){
   if(cfg().welcomed)return '';
   const st=firstSteps(),done=st.filter(x=>x[1]).length;if(done===st.length)return '';
   return coachOpen('Getting set up','id="firststeps"')+`<div class="muted">${done} of ${st.length} done</div>${bar(done,st.length)}
-    <ul class="plain ticks" style="margin-top:8px">${st.map(([t,ok,how])=>`<li><span class="${ok?'good':'muted'}">${ok?'✓':'○'}</span> ${ok?`<span class="muted">${t}</span>`:`<b>${t}</b><div class="muted" style="margin-left:22px">${how}</div>`}</li>`).join('')}</ul>
+    <ul class="plain ticks" style="margin-top:8px">${st.map(([t,ok,how])=>`<li><span class="${ok?'good':'muted'}">${ok?'✓':'○'}</span> ${ok?`<span class="muted">${t}</span>`:`<b>${t}</b><div class="muted">${how}</div>`}</li>`).join('')}</ul>
     <button class="link" data-act="welcomed">Hide this</button></div>`;
+}
+// The top of Today: the session, the muscles it's for, and the week. The figure shows whichever side does most of the work.
+// On a rest day the figure is at rest too, with nothing lit, and the line says what's next.
+function todayStage(k,prog,isToday){
+  const rest=prog==='rest',w=rest?null:S.workouts[wid(k,prog)],trainedToday=trainedDates().has(k),ex=w?w.ex:rest?[]:(dayOf(prog)||{ex:[]}).ex;
+  let lv=musLevels(ex).lv,line='';
+  if(rest){
+    const nx=[1,2,3,4,5,6,7].find(i=>schedOn(addDays(k,i))!=='rest');
+    line=(isToday?'Walk or 8–10k steps. ':'')+(nx?`Next: ${esc(titleOf(schedOn(addDays(k,nx))))}, ${nx===1&&isToday?'tomorrow':parseKey(addDays(k,nx)).toLocaleDateString(undefined,{weekday:'long'})}.`:'');
+  }else{
+    const sets=ex.reduce((a,e)=>a+(Array.isArray(e.sets)?e.sets.length:num(e.s)||0),0),n=ex.length;
+    if(w&&w.done)line=['Finished',minutesOf(w)?minutesOf(w)+' min':'',volumeOf(w)?fmt(volumeOf(w))+' lbs':''].filter(Boolean).join(' · ');
+    else if(wLive(w))line=`${w.ex.reduce((a,e)=>a+e.sets.filter(x=>x.d).length,0)} of ${sets} sets done`;
+    else{const mins=usualMinutes(prog,k);line=`${n} lift${n===1?'':'s'} · ${sets} sets${mins?` · about ${mins} min`:''}`}
+  }
+  const sk=streaks(),plan=plannedPerWeek(),wk=weekStats(weekStart(k)),[name,sub]=stageName(titleOn(k,prog));if(sub)line=`${esc(sub)}<br>${line}`;
+  return `<section class="stage night tstage">${stageFig(lv,rest?'whole':'')}
+    <div class="daynav"><button data-act="day" data-v="-1" aria-label="Previous day">${ico('prev')}</button><b>${isToday?'Today':nice(k)}</b>${isToday?'':`<button data-act="day" data-v="1" aria-label="Next day">${ico('next')}</button><button class="link" data-act="gotoday">Jump to today</button>`}</div>
+    <div class="stagetxt"><h2>${esc(name)}</h2><div class="muted">${line}</div></div>
+    ${weekStrip(k)}${rest?'':`<button class="primary big" data-act="startw">${w&&w.done?'See workout':wLive(w)&&trainedToday?'Continue workout':'Open workout'}</button>`}
+    <div class="stagefoot">${wk.workouts} of ${plan||'–'} workouts this week${sk.weeks>1?` · ${sk.weeks} weeks in a row on plan`:''}${sk.pro>1?` · protein hit ${sk.pro} days in a row`:''}${isToday?buddyLine():''}</div></section>`;
+}
+// How long this session usually takes: the middle of its last 5 finished times, to the nearest 5 minutes. Null until there are 2.
+function usualMinutes(prog,before){
+  const L=workoutIndex().list,ms=[];
+  for(let i=L.length-1,end=Math.max(0,L.length-80);i>=end&&ms.length<5;i--){const w=L[i][1],m=w.prog===prog&&w.date<before?minutesOf(w):0;if(m>=10)ms.push(m)}
+  ms.sort((a,b)=>a-b);
+  return ms.length>1?Math.round(ms[Math.floor(ms.length/2)]/5)*5:null;
 }
 function viewToday(){
   const k=S.dk,d=dayDoc(k),t=T();
   const isToday=k===today();const prog=wpFor(k);
-  let h=`<div class="row between"><button data-act="day" data-v="-1">◀</button><b>${isToday?'Today · ':''}${nice(k)}</b><div class="row"><button data-act="day" data-v="1" ${isToday?'disabled style="visibility:hidden" aria-hidden="true"':''}>▶</button></div></div>`;
-  if(!isToday)h+=`<div style="text-align:center"><button class="link" data-act="gotoday">Jump to today</button></div>`;
-  h+=newPlanCard();
+  let h=todayStage(k,prog,isToday)+hero(d,t)+newPlanCard();
   if(isToday)h+=firstStepsCard();
   if(isToday&&checkinDue())h+=checkinCard(true);
-  h+=hero(d,t);
-  {const sk=streaks(),plan=plannedPerWeek(),wk=weekStats(weekStart(k));
-   h+=`<div class="card"><div class="row between"><h2 style="margin:0">${esc(titleOn(k,prog))}</h2>${prog==='rest'?'<span class="muted">Walk / 8–10k steps</span>':`<button class="small primary" data-act="startw">${trainedDates().has(k)?'Open workout ✓':'Open workout'}</button>`}</div>
-    ${weekStrip(k)}<div class="muted">${wk.workouts}/${plan||'–'} workouts this week${sk.weeks>1?` · ${sk.weeks} weeks in a row on plan`:''}${sk.pro>1?` · protein hit ${sk.pro} days in a row`:''}</div>${isToday?buddyLine():''}</div>`}
   const yd=S.days[addDays(k,-1)],yt=yd&&(yd.food||[]).length?foodTotals(yd):null;
-  h+=`<div class="card"><div class="row between"><h2 style="margin:0">Food</h2><div class="row">${camButton()}<button class="small primary" data-act="foods">Add foods</button></div></div>
-    <div style="margin-top:8px">${foodSum(d,t)}</div>
-    <div class="chips" style="margin-top:8px">${topFoods(k).map((p,i)=>chip('quick',i,p,d)).join('')}</div>
+  h+=`<div class="card foodcard"><div class="row between"><h2 style="margin:0">Food</h2><div class="row">${camButton()}<button class="small primary" data-act="foods">Add foods</button></div></div>
+    <div style="margin-top:10px">${foodSum(d,t)}</div>
+    <div class="chips">${topFoods(k).map((p,i)=>chip('quick',i,p,d)).join('')}</div>
     ${yt&&!(d.food||[]).length?`<button class="small" data-act="copyday" style="margin-top:12px">Log the same as yesterday (${fmt(yt.c)} cal · ${fmt(yt.p)} g)</button>`:''}${foodLog(d)}</div>`;
   h+=bodyCard(k,d);
   return h;
@@ -156,7 +179,7 @@ function foodSheet(){
   let h=`<div class="sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="Add foods"><div class="sheethead"><h2>${S.qedit?'Edit foods':'Add foods'}</h2><div class="row"><button class="small" data-act="qedit">${S.qedit?'Back to list':'Edit'}</button><button class="small primary" data-act="sheetx">Done</button></div></div>`;
   if(S.qedit){
     h+=`<div class="muted">Change the numbers so they match what you actually eat. Changes save automatically.</div>`;
-    for(const g of allGroups){const arr=groups[g];if(!arr.length)continue;h+=`<h3>${esc(g)}</h3><ul class="list qlist">`+arr.map(([p,i],j)=>`<li style="flex-wrap:wrap"><input data-pre="${i}" data-pf="n" value="${esc(p.n)}" style="flex:1 1 100%" aria-label="Name"><input data-pre="${i}" data-pf="c" type="number" inputmode="numeric" value="${p.c}" style="width:76px" aria-label="Calories"><span class="muted">cal</span><input data-pre="${i}" data-pf="p" type="number" inputmode="decimal" value="${p.p}" style="width:64px" aria-label="Protein"><span class="muted">g</span><select data-pre="${i}" data-pf="g" class="grow" aria-label="Group">${allGroups.map(x=>`<option ${x===(p.g||'Other')?'selected':''}>${esc(x)}</option>`).join('')}</select><button class="small" data-act="qmove" data-i="${i}" data-v="-1" ${j===0?'disabled':''} aria-label="Move up">↑</button><button class="small" data-act="qmove" data-i="${i}" data-v="1" ${j===arr.length-1?'disabled':''} aria-label="Move down">↓</button><button class="small qx" data-act="qdel" data-i="${i}" aria-label="Delete">✕</button></li>`).join('')+`</ul>`}
+    for(const g of allGroups){const arr=groups[g];if(!arr.length)continue;h+=`<h3>${esc(g)}</h3><ul class="list qlist">`+arr.map(([p,i],j)=>`<li class="qrow"><div class="row"><input data-pre="${i}" data-pf="n" value="${esc(p.n)}" class="grow" aria-label="Name"><button class="small icon" data-act="qmove" data-i="${i}" data-v="-1" ${j===0?'disabled':''} aria-label="Move up">${ico('up')}</button><button class="small icon" data-act="qmove" data-i="${i}" data-v="1" ${j===arr.length-1?'disabled':''} aria-label="Move down">${ico('down')}</button><button class="small icon qx" data-act="qdel" data-i="${i}" aria-label="Delete">${ico('x')}</button></div><div class="row"><input data-pre="${i}" data-pf="c" type="number" inputmode="numeric" value="${p.c}" style="width:52px" aria-label="Calories"><span class="muted">cal</span><input data-pre="${i}" data-pf="p" type="number" inputmode="decimal" value="${p.p}" style="width:44px" aria-label="Protein"><span class="muted">g</span><select data-pre="${i}" data-pf="g" class="grow" aria-label="Group">${allGroups.map(x=>`<option ${x===(p.g||'Other')?'selected':''}>${esc(x)}</option>`).join('')}</select></div></li>`).join('')+`</ul>`}
     if(rc.length)h+=`<h3>Recent</h3><ul class="list qlist">`+rc.map((p,i)=>`<li><div class="grow">${esc(p.n)}<div class="muted">${p.c} cal · ${p.p}g</div></div><button class="small" data-act="rckeep" data-i="${i}">Keep as quick add</button></li>`).join('')+`</ul>`;
     return h+`<div class="row wrap" style="margin-top:12px"><button class="small" data-act="preadd">+ Add food</button>${Array.isArray(cfg().presets)?`<button class="small" data-act="prereset">Reset to defaults</button>`:''}</div></div>`;
   }
@@ -176,7 +199,7 @@ function snapResult(sn,save){
   if(sn.items){
     if(!sn.items.length)h+=`<div class="muted" style="margin-top:6px">${esc(sn.note||'Nothing to add.')}</div>`;
     else{h+=`<div class="banner" style="margin-top:8px"><div class="snaprow muted" style="margin-top:0"><span>Food</span><span>cal</span><span>prot g</span><span>qty</span><span></span></div>`+
-      sn.items.map((x,i)=>`<div class="snaprow"><input data-sn="${i}" data-sf="n" value="${esc(x.n)}"><input data-sn="${i}" data-sf="c" type="number" inputmode="numeric" value="${x.c}"><input data-sn="${i}" data-sf="p" type="number" inputmode="decimal" value="${x.p}"><input data-sn="${i}" data-sf="q" type="number" inputmode="decimal" step="0.25" min="0" value="${x.q}" aria-label="How many"><button class="small" data-act="snapdel" data-i="${i}">✕</button></div>`).join('')+
+      sn.items.map((x,i)=>`<div class="snaprow"><input data-sn="${i}" data-sf="n" value="${esc(x.n)}"><input data-sn="${i}" data-sf="c" type="number" inputmode="numeric" value="${x.c}"><input data-sn="${i}" data-sf="p" type="number" inputmode="decimal" value="${x.p}"><input data-sn="${i}" data-sf="q" type="number" inputmode="decimal" step="0.25" min="0" value="${x.q}" aria-label="How many"><button class="small" data-act="snapdel" data-i="${i}" aria-label="Remove ${esc(x.n)}">${ico('x')}</button></div>`).join('')+
       `<div class="muted" style="margin-top:6px"><span id="snaptot">${snapTotal(sn.items)}</span>${sn.note?' · '+esc(sn.note):''}</div>
       ${save?`<label class="check" style="margin-top:8px;font-size:14px"><input type="checkbox" id="snapsave"> Also save these as quick-add buttons</label>`:''}
       <div class="row" style="margin-top:8px"><button class="primary" data-act="snapadd">Add to log</button><button data-act="snapcancel">Discard</button></div></div>`}
@@ -187,7 +210,7 @@ function snapResult(sn,save){
 // Hidden until the function says it's ready (same rule as Snap or describe).
 function camButton(){
   if(!S.sample||!S.imgOK||S.sampleOff)return '';
-  return `<label class="btn camb" for="camfile" aria-label="Snap a photo of your food"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></label><input type="file" id="camfile" accept="image/*" capture="environment" hidden>`;
+  return `<label class="btn camb" for="camfile" aria-label="Snap a photo of your food">${ico('cam')}</label><input type="file" id="camfile" accept="image/*" capture="environment" hidden>`;
 }
 function camSheet(){
   const sn=S.snap||{};
@@ -201,7 +224,7 @@ function snapUI(){
   const sn=S.snap||{};
   let h=`<h3>Snap or describe</h3><div class="muted">${S.imgOK?'A photo of your plate, receipt, order screen or nutrition label, and/or a quick description. You review it before it’s added.':'Describe what you ate. You review it before it’s added.'}</div>`;
   if(S.imgOK){const sn2=S.snaps||[];
-    h+=`<div class="row wrap" style="margin-top:8px">${sn2.length<SNAP_MAX?`<label class="btn" for="snapfile"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${sn2.length?'Add another':'Add photos'}</label><input type="file" id="snapfile" accept="image/*" multiple hidden>`:''}${sn2.map((x,i)=>`<span class="snapwrap"><img class="snapimg" src="${x.url}" alt="food photo ${i+1}"><button class="snapx" data-act="snapdrop" data-i="${i}" aria-label="Remove photo ${i+1}">✕</button></span>`).join('')}</div>`;
+    h+=`<div class="row wrap" style="margin-top:8px">${sn2.length<SNAP_MAX?`<label class="btn" for="snapfile">${ico('cam')}${sn2.length?'Add another':'Add photos'}</label><input type="file" id="snapfile" accept="image/*" multiple hidden>`:''}${sn2.map((x,i)=>`<span class="snapwrap"><img class="snapimg" src="${x.url}" alt="food photo ${i+1}"><button class="snapx" data-act="snapdrop" data-i="${i}" aria-label="Remove photo ${i+1}">${ico('x')}</button></span>`).join('')}</div>`;
     if(sn2.length>1)h+=`<div class="muted" style="margin-top:4px">${sn2.length} photos go in one estimate, e.g. the plate and its label. Up to ${SNAP_MAX}.</div>`}
   h+=`<textarea id="snaptxt" style="margin-top:8px" placeholder="e.g. Cava bowl, double chicken, brown rice, hummus · or: 2 plates, 6 corn tortillas">${esc(S.snapTxt||'')}</textarea>
    <button class="primary" data-act="snap" style="width:100%;margin-top:6px" ${sn.busy?'disabled':''}>${sn.busy?'Estimating… (can take ~30 sec)':'Estimate'}</button>`;
