@@ -154,10 +154,16 @@ const wid=(date,prog)=>date+'_'+prog;
 // A logged exercise plus the "jump" set for it in the program (if it's still the same exercise there).
 function withJump(e,prog){const d=dayOf(prog),te=e.ti!=null&&d&&d.ex[e.ti];return te&&te.n===e.n&&num(te.inc)>0?Object.assign({},e,{inc:num(te.inc)}):e}
 function template(prog){const d=dayOf(prog);return d?d.ex.map((e,i)=>({n:e.n||'Exercise',s:Math.max(1,num(e.s)||3),r:e.r||'8-12',rest:num(e.rest)||90,ss:e.ss||'',note:e.note||'',i})):[]}
+// With carry-over on, a session can land later than the day a trade was made for. The trade follows it for up to a week.
+function lateTrade(date,prog){
+  const all=cfg().trades;if(!all||!flowOn())return [];
+  const k=Object.keys(all).filter(k=>k.slice(11)===prog&&k.slice(0,10)<date&&k.slice(0,10)>=addDays(date,-7)&&!trained(S.workouts[k])).sort().pop();
+  return k?all[k]:[];
+}
 // A new workout is built from the program, with any trade from an earlier swap this week (settings.trades) put in.
 function getWorkout(date,prog){
   const id=wid(date,prog);if(S.workouts[id])return clone(S.workouts[id]);
-  const tr=(cfg().trades||{})[id]||[];
+  const tr=(cfg().trades||{})[id]||lateTrade(date,prog);
   const off=[];
   const w={date,prog,title:titleOf(prog),note:'',done:false,ex:template(prog).map(e=>{const t=tr.find(x=>sameLift(x.from,e.n)),o=t?t.to:e,sets=Math.max(1,num(o.s)||e.s);
     const x={n:o.n,s:sets,r:o.r||e.r,rest:num(o.rest)||e.rest,ss:e.ss||'',note:o.note||'',ti:e.i,sets:Array.from({length:sets},()=>({w:'',r:'',d:false}))};if(t&&num(o.inc)>0)x.inc=num(o.inc);if(t&&e.ss)off.push(e.ss);return x})};
@@ -232,10 +238,11 @@ const isOff=w=>!!w&&(w.off==='light'||w.off==='sets');
 // A lift that came in under target because an earlier lift today for the same muscle went well over its target
 // (w.tired, set by markTired in workout.js). Skipped the same way as off days, for that lift only.
 const tiredIn=(w,name)=>!!(w&&w.tired&&w.tired[liftKey(name)]);
+// The last session of a lift: {date, sets, prev}. prev is the sets of the normal session before it, if there is one.
 function lastFor(name,date,excludeId){
   const list=sessionsOf(name).filter(s=>s.id!==excludeId&&s.w.date<=date).reverse();
   // Normal sessions first; off days (and sessions where this lift was tired from earlier work) only when there's nothing else.
-  for(const normal of [true,false])for(const {w,ex} of list){if(normal&&(isOff(w)||tiredIn(w,name)))continue;
-    const sets=setsDone(ex[0]);if(sets.length)return {date:w.date,sets}}
-  return null;
+  const pick=ok=>{const out=[];for(const {w,ex} of list){if(!ok(w))continue;const sets=setsDone(ex[0]);if(sets.length&&out.push({date:w.date,sets})===2)break}return out};
+  const normal=pick(w=>!isOff(w)&&!tiredIn(w,name)),[last,before]=normal.length?normal:pick(()=>true).slice(0,1);
+  return last?Object.assign(last,before?{prev:before.sets}:{}):null;
 }

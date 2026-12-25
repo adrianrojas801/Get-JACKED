@@ -38,7 +38,8 @@ The scripts in `js/` share one global scope and load in this order, so a file ca
 | `shared.js` | Week totals, streaks, the board, head to head, toast, charts |
 | `today.js` | Today tab: food logging, the Add foods sheet, photo estimates |
 | `workout.js` | Muscle figure and the Workout tab |
-| `progress.js` | Progress tab, weekly check-in, phases, suggestions, photos, measurements |
+| `progress.js` | Progress tab, weekly check-in, phases, suggestions, photos |
+| `coach.js` | Missed workouts, what to fix first, the goal physique, the phases ahead, lift milestones |
 | `plan.js` | Plan tab, intake form, program editor, and `render()` |
 | `events.js` | Every tap, change and input is handled here |
 | `app.js` | Start-up: Supabase data layer, sign-in, steps, reminders, loading |
@@ -52,14 +53,14 @@ The scripts in `js/` share one global scope and load in this order, so a file ca
 - **Live sync.** Realtime on `docs` pushes changes between a person's devices. Coming back to the app fetches only what changed since last time. The app waits for days, workouts and settings before drawing Today, so it never shows an empty screen that looks like lost data.
 - **Offline.** The last synced data is kept in localStorage and unsent writes are kept in an outbox. Supabase is still the source of truth, and its data replaces the copy when it connects. Never cache Supabase responses in `sw.js`.
 - **Programs.** Each person's program is in their `settings/main` doc. Read it with `PROG()`, `dayOf()`, `titleOf()` and `schedOn()`. Never hard-code a program.
-- **Coaching math lives in one place each.** What to lift today: `targetFor()`. Weight changes and calorie advice: `weightTrend()`. Hard sets per muscle: `muscleWork()`. Use these helpers instead of re-deriving. `CLAUDE.md` lists them all.
+- **Coaching math lives in one place each.** What to lift today: `targetFor()`. Weight changes and calorie advice: `weightTrend()`. Hard sets per muscle: `muscleWork()`. Which session is next: `schedOn()`. What's holding you back most: `fixFirst()`. Use these helpers instead of re-deriving. `CLAUDE.md` lists them all.
 - **Logging food.** Every path (quick-add button, custom entry, photo estimate) goes through `addFood()`.
 
 ### Screens
 
 - **Today:** today's session and the week, then calories, protein and steps in rings, six top foods, the food log, and Body (weight, steps, sleep, cardio, measurements). **Add foods** opens the full list. The camera button next to it appears only when photo estimates are set up.
 - **Workout:** one open exercise at a time with sets, a target, and a rest timer.
-- **Progress:** Body, Lifts and Friends. Lifts ends with a calendar of every workout. A section with no data yet is hidden or one line.
+- **Progress:** Body, Lifts and Friends. Body names the one thing to fix first, then shows each body part and your tape measurements against your goals. Lifts ends with a calendar of every workout. A section with no data yet is hidden or one line.
 - **Plan:** targets and the program editor. Account (top-right initial) has sharing, steps, reminders and intake requests for the admin.
 
 ### Data model
@@ -172,7 +173,9 @@ Each person gets 20 estimates a day. Change that with a `FOOD_DAILY_LIMIT` secre
 
 7. On your iPhone, open the app from the home screen, tap your initial, and tap **Turn on reminders**.
 
-Under Reminders you can switch each one off separately: the weigh-in nudge, the workout nudge and the rest done alert. Each person sets this for their own phone.
+Under Reminders you can switch each one off separately: the weigh-in nudge (it also says when measurements are due), the workout nudge, the food check (what's left of today's protein and calories, only if you usually log food) and the rest done alert. Each person sets this for their own phone, with the time for each.
+
+The database works out who is due a reminder and what it says (`nudges_due()`). To check how many would go out right now, run `select count(*) from nudges_due();` in the SQL Editor.
 
 **Not getting notifications?** Open the home-screen app, tap your initial, and tap **Send a test** under Reminders. It shows what the push service answered. A refusal usually means `vapidPublicKey` in `config.js` doesn't match `VAPID_PRIVATE_KEY` in Supabase.
 

@@ -163,8 +163,8 @@ const hourLabel=h=>`${h%12||12} ${h<12?'AM':'PM'}`;
 async function loadPush(){
   try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
     if(!sub){S.push={on:false};return softRender()}
-    const {data}=await SB.from('push_subs').select('morning,evening,notify_weigh,notify_train,notify_rest').eq('endpoint',sub.endpoint).maybeSingle();
-    S.push=data?{on:true,endpoint:sub.endpoint,morning:data.morning,evening:data.evening,notify_weigh:data.notify_weigh!==false,notify_train:data.notify_train!==false,notify_rest:data.notify_rest!==false}:{on:false};pushKeep()}
+    const {data}=await SB.from('push_subs').select('*').eq('endpoint',sub.endpoint).maybeSingle();
+    S.push=data?Object.assign({on:true,endpoint:sub.endpoint},pushPick(data)):{on:false};pushKeep()}
   catch(e){S.push={on:false}}
   if(S.tab==='account')softRender();
 }
@@ -176,13 +176,14 @@ async function pushRegister(st){
   return row;
 }
 const PUSH_DEF={morning:8,evening:18,notify_weigh:true,notify_train:true,notify_rest:true};
-const pushPick=r=>({morning:r.morning,evening:r.evening,notify_weigh:r.notify_weigh!==false,notify_train:r.notify_train!==false,notify_rest:r.notify_rest!==false});
+// The food check (notify_food, night) is left out until the database has it, which hides its switch too.
+const pushPick=r=>Object.assign({morning:r.morning,evening:r.evening,notify_weigh:r.notify_weigh!==false,notify_train:r.notify_train!==false,notify_rest:r.notify_rest!==false},r.night==null?{}:{night:r.night,notify_food:r.notify_food!==false});
 // Remember that reminders are on, and how, so the app can set them up again if the phone or server drops them.
 const pushKeep=()=>{if(S.push&&S.push.on)LS.set(lsKey('pushwant'),pushPick(S.push))};
 async function pushOn(){
   try{if(await Notification.requestPermission()!=='granted'){S.pushMsg='Notifications are blocked for this app. Allow them in your phone’s settings, then try again.';return render()}
     const row=await pushRegister(PUSH_DEF);
-    S.pushMsg='';TM.ep=undefined;S.push=Object.assign({on:true,endpoint:row.endpoint},PUSH_DEF);pushKeep()}
+    S.pushMsg='';TM.ep=undefined;S.push=Object.assign({on:true,endpoint:row.endpoint},PUSH_DEF);pushKeep();loadPush()}
   catch(e){S.pushMsg='Couldn’t turn reminders on. On an iPhone, add the app to your home screen first and open it from there.'}
   render();
 }
@@ -198,9 +199,11 @@ async function pushHeal(){
   if(!ME.user||!pushReady()||Notification.permission!=='granted')return;
   const want=LS.get(lsKey('pushwant'));
   try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
-    if(sub){const {data,error}=await SB.from('push_subs').select('morning,evening,notify_weigh,notify_train,notify_rest').eq('endpoint',sub.endpoint).maybeSingle();
+    if(sub){const {data,error}=await SB.from('push_subs').select('*').eq('endpoint',sub.endpoint).maybeSingle();
       if(error)return;
-      if(data){LS.set(lsKey('pushwant'),pushPick(data));return}}
+      if(data){LS.set(lsKey('pushwant'),pushPick(data));
+        const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;   // reminders follow you when you travel
+        if(tz&&data.tz&&tz!==data.tz)await SB.from('push_subs').update({tz}).eq('endpoint',sub.endpoint);return}}
     if(!want)return;
     const row=await pushRegister(Object.assign({},PUSH_DEF,want));
     TM.ep=undefined;S.push=Object.assign({on:true,endpoint:row.endpoint},pushPick(row));if(S.tab==='account')softRender()}
@@ -232,11 +235,12 @@ function remindersCard(){
   const row=(n,label,f,v)=>`<div class="row between" style="margin-top:10px"><label class="check"><input type="checkbox" data-pushn="${n}" ${S.push[n]?'checked':''}> ${label}</label>${f?`<select data-push="${f}" style="width:auto" ${S.push[n]?'':'disabled'} aria-label="${label} time">${Array.from({length:24},(_,h)=>`<option value="${h}" ${h===v?'selected':''}>${hourLabel(h)}</option>`).join('')}</select>`:''}</div>`;
   let h=`<div class="card"><h2>Reminders</h2>`;
   if(S.push.on)h+=`<p class="muted" style="margin-top:0">On for this phone.</p>
-    ${row('notify_weigh','Weigh-in nudge','morning',S.push.morning)}<div class="muted">Only if you haven’t logged your weight yet.</div>
+    ${row('notify_weigh','Weigh-in nudge','morning',S.push.morning)}<div class="muted">Only if you haven’t logged your weight yet. It also says when measurements are due.</div>
     ${row('notify_train','Workout nudge','evening',S.push.evening)}<div class="muted">Only on a training day when nothing’s logged.</div>
+    ${S.push.night==null?'':row('notify_food','Food check','night',S.push.night)+'<div class="muted">What’s left of today’s protein and calories, if you usually log your food.</div>'}
     ${row('notify_rest','Rest done alert',null)}<div class="muted">When your rest timer ends while the app is closed.</div>
     <div class="row wrap" style="margin-top:12px"><button class="small" data-act="pushtest">${S.pushBusy?'Sending…':'Send a test'}</button><button class="small" data-act="pushoff">Turn off</button></div>`;
-  else h+=`<p class="muted" style="margin-top:0">Morning weigh-in nudge, evening workout nudge, and a rest-done alert. Works from the home-screen app.</p><button class="small primary" data-act="pushon">Turn on reminders</button>`;
+  else h+=`<p class="muted" style="margin-top:0">A morning weigh-in nudge, an evening workout nudge, a food check, and a rest-done alert. Works from the home-screen app.</p><button class="small primary" data-act="pushon">Turn on reminders</button>`;
   if(S.pushMsg)h+=`<div class="err">${esc(S.pushMsg)}</div>`;
   if(S.pushNote)h+=`<div class="muted" style="margin-top:8px">${esc(S.pushNote)}</div>`;
   return h+`</div>`;

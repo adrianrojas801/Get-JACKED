@@ -181,7 +181,7 @@ async def weak_signal(browser, site):
     site.version = 2
     await page.reload(); await synced(page)
     new = await page.evaluate(versions)
-    check(set(new.split(",")) == {"2"} and len(new.split(",")) == 12, "A new version shows up the first time the app opens with a good signal", new)
+    check(set(new.split(",")) == {"2"} and len(new.split(",")) == 13, "A new version shows up the first time the app opens with a good signal", new)
     site.version = 3; site.slow = {"/js/plan.js": 6}   # everything arrives quickly except one file
     t0 = time.time(); await page.reload(); await synced(page); took = time.time() - t0
     check(took < 5.5, "On a weak signal the app opens from the phone within a few seconds", f"{took:.1f} s")

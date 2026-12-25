@@ -8,11 +8,11 @@ const trainedDates=()=>workoutIndex().days;
 const plannedPerWeek=()=>PROG().sched.filter(k=>k!=='rest'&&dayOf(k)).length;
 // Totals for the week starting on Sunday `ws`, up to today.
 function weekStats(ws){
-  const td=today(),tr=trainedDates(),t=T();let workouts=0,proteinDays=0;const steps=[],cal=[];
+  const td=today(),tr=trainedDates(),t=T();let workouts=0,proteinDays=0;const steps=[],cal=[],pro=[];
   for(let i=0;i<7;i++){const k=addDays(ws,i);if(k>td)break;if(tr.has(k))workouts++;const d=S.days[k];if(!d)continue;
-    if((d.food||[]).length){const f=foodTotals(d);cal.push(f.c);if(f.p>=t.pro)proteinDays++}
+    if((d.food||[]).length){const f=foodTotals(d);cal.push(f.c);pro.push(f.p);if(f.p>=t.pro)proteinDays++}
     if(num(d.steps))steps.push(num(d.steps))}
-  return {workouts,proteinDays,steps:steps.length?Math.round(avg(steps)):0,cal:cal.length?Math.round(avg(cal)):0};
+  return {workouts,proteinDays,steps:steps.length?Math.round(avg(steps)):0,cal:cal.length?Math.round(avg(cal)):0,pro:pro.length?Math.round(avg(pro)):0};
 }
 // weeks: weeks in a row with every planned workout done (this week counts once it's complete).
 // pro: days in a row hitting protein (today counts once it's hit).
@@ -24,7 +24,7 @@ function streaks(){
   return {weeks,pro};
 }
 // The first day you used the app: set at setup (settings.since), else your earliest log. Days before it aren't "missed".
-const startDay=()=>cfg().since||[...Object.keys(S.days),...Object.values(S.workouts).filter(Boolean).map(w=>w.date)].sort()[0]||today();
+function startDay(){if(cfg().since)return cfg().since;let a=today();for(const k in S.days)if(k<a)a=k;for(const k in S.workouts)if(k.slice(0,10)<a)a=k.slice(0,10);return a}
 function weekStrip(k){
   const ws=weekStart(k),td=today(),tr=trainedDates(),from=startDay();
   return `<div class="wkstrip">`+DAYNAMES.map((n,i)=>{const x=addDays(ws,i),plan=schedOn(x)!=='rest';
@@ -44,10 +44,11 @@ function hero(d,t){const tot=foodTotals(d);return `<div class="card" id="hero"><
 // Only these totals leave your private data. Turn it off under Account.
 const sharing=()=>cfg().board!==false;
 const myName=()=>((ME.profile&&ME.profile.display_name)||(ME.user&&ME.user.email||'').split('@')[0]||'Someone').trim().slice(0,40)||'Someone';
-// Average % change in each lift's best: the 4 weeks up to `end` against the 4 weeks before.
+// % change in a lift's best: the 4 weeks up to `end` against the 4 weeks before. null without a session in both.
+function liftGain(n,end){const a=addDays(end,-28),b=addDays(end,-56),h=liftHistory(n,end),now=bestOf(h.filter(x=>x.date>a)),was=bestOf(h.filter(x=>x.date>b&&x.date<=a));return now&&was&&was.v>0?(now.v/was.v-1)*100:null}
+// The average of that over every lift (or the ones `keep` picks).
 function strengthGain(end,keep){
-  const a=addDays(end,-28),b=addDays(end,-56),g=[];
-  for(const n of liftNames()){if(keep&&!keep(n))continue;const h=liftHistory(n,end),now=bestOf(h.filter(x=>x.date>a)),was=bestOf(h.filter(x=>x.date>b&&x.date<=a));if(now&&was&&was.v>0)g.push((now.v/was.v-1)*100)}
+  const g=liftNames().filter(n=>!keep||keep(n)).map(n=>liftGain(n,end)).filter(x=>x!=null);
   return g.length?Math.max(-100,Math.min(500,r1(avg(g)))):null;
 }
 function boardRow(ws){const w=weekStats(ws),end=addDays(ws,6)>today()?today():addDays(ws,6);

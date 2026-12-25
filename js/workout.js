@@ -135,7 +135,7 @@ function workoutStage(w,id,picker){
 
 function viewWorkout(){
   if(!S.wp)S.wp=wpFor(S.wd);
-  const P=PROG(),lbl=k=>{const dn=P.sched.map((x,i)=>x===k?DAYNAMES[i]:null).filter(Boolean);return P.days[k].t+(dn.length?` (${dn.join(', ')})`:'')};
+  const P=PROG(),lbl=k=>{const dn=P.sched.map((x,i)=>x===k?DAYNAMES[i]:null).filter(Boolean);return P.days[k].t+(dn.length&&!flowOn()?` (${dn.join(', ')})`:'')};
   const opts=[...P.order.filter(k=>P.days[k]).map(k=>[k,lbl(k)]),['rest','Rest day']];
   if(S.wp!=='rest'&&!P.days[S.wp]){const lw=S.workouts[wid(S.wd,S.wp)];if(lw)opts.unshift([S.wp,lw.title||'Logged workout']);else S.wp='rest'}
   const picker=`<div class="wsel"><input type="date" id="wdate" value="${S.wd}" max="${today()}" aria-label="Date"><select id="wprog" aria-label="Session">${opts.map(([v,l])=>`<option value="${esc(v)}" ${S.wp===v?'selected':''}>${esc(l)}</option>`).join('')}</select></div>`;
@@ -184,7 +184,7 @@ const targetOf=(w,id,e)=>{const last=lastFor(e.n,w.date,id),stall=stallOf(e.n,w.
 const heavyEx=e=>num(e.rest)>=120;
 const offLight=(w,e)=>w.off==='light'&&heavyEx(e);
 // About 10% lighter, in whole jumps (a plate a side on the Smith, a pin on a stack), so the weight exists.
-function offLower(wt,ex){const j=jumpFor(ex),n=Math.max(1,Math.round(wt*0.1/j));return Math.max(0,wt-n*j)}
+function offLower(wt,ex){const j=jumpFor(ex,wt),n=Math.max(1,Math.round(wt*0.1/j));return Math.max(0,wt-n*j)}
 function offTrigger(w,id){
   if(w.off||w.done)return null;
   const i=w.ex.findIndex(e=>e.sets.some(s=>s.d));if(i<0)return null;
@@ -313,7 +313,7 @@ function setDefault(w,i,j){
   const ex=w.ex[i],tg=targetOf(w,wid(w.date,w.prog),ex).tg||[],t=tg[j],pt=tg[j-1],prev=j>0?ex.sets[j-1]:null,pw=prev&&prev.d&&num(prev.w)!=null?num(prev.w):null;
   // A weight you changed on the last set carries over. When the plan steps up between sets (95 then 115), the step is kept:
   // the last set done at its target means this set's target, and a change you made shifts it by the same amount.
-  let W=pw!=null?(t&&t.w&&pt&&pt.w?Math.max(0,t.w+pw-pt.w):pw):(t&&t.w?t.w:'');
+  let W=pw!=null?(t&&pt?Math.max(0,(t.w||0)+pw-(pt.w||0))||'':pw):(t&&t.w?t.w:'');
   // On a lighter off day the heavier weight from before doesn't carry over; a weight you lowered yourself does.
   if(offLight(w,ex)&&t&&t.w&&pw!=null)W=Math.min(W,t.w);
   return {w:W,r:t?t.r:(prev&&prev.d?num(prev.r):'')};
@@ -405,11 +405,21 @@ function dailyBurn(end){
   if(ate.length<14||ate.length<n*0.7||err>300)return null;
   return {cal:r50(avg(ate)-f.b*CAL_LB/7),err:Math.max(50,r50(err))};
 }
+// What you've eaten a day on average from `from` up to `end` (not counting `end`), next to the target: {cal, pro, gap, n}.
+// gap is cal minus the target. Half-logged days (under DAY_MIN) are left out. Null when under 60% of the days, or under 7, have food.
+const EAT_GAP=150;
+function intake(from,end){
+  const c=[],p=[];let n=0;for(let k=from;k<end;k=addDays(k,1)){n++;const f=foodTotals(S.days[k]||{});if(f.c>=DAY_MIN){c.push(f.c);p.push(f.p)}}
+  if(c.length<7||c.length<n*0.6)return null;
+  return {cal:Math.round(avg(c)/10)*10,pro:Math.round(avg(p)),gap:avg(c)-T().cal,n:c.length};
+}
 // The trend against the goal's weekly range. A calorie change is only suggested when the trend is clearly outside the
 // range (by 1.5 standard errors), and the trend without the last 4 days says the same, so a few salty or heavy-carb days
 // at the end don't move your calories. In a simulation with realistic daily swings (and ±2.5 lb water spikes) this almost
 // never pointed the wrong way; comparing one week with the next did about 1 time in 5.
-// Returns {A,B,ch,ok,text,adj}: A and B are the 7-day averages (shown), ch the trend in lbs/week, adj +150, −150 or 0.
+// The target only moves if you've been eating it: when what you logged is 150+ cal off the target in the direction that
+// explains the trend, the advice is to hit the target first (eat: true, adj 0). A new number wouldn't fix that.
+// Returns {A,B,ch,ok,text,adj,eat}: A and B are the 7-day averages (shown), ch the trend in lbs/week, adj +150, −150 or 0.
 const TREND_K=1.5;
 function trendBand(g,A){return g==='cut'?[-A*0.01,-A*0.005]:g==='maintain'?[-0.25,0.25]:[0.25,0.5]}
 function weightTrend(end){
@@ -419,20 +429,22 @@ function weightTrend(end){
   if(!f){const ch=cfg().calAdjOn||cfg().calAdj;if(a.length>=3)o.text=ch&&ch>addDays(end,-14)?'Calories changed recently. The trend shows after 2 weeks of weigh-ins.':'Keep weighing in. The trend shows after 2 weeks of weigh-ins.';return o}
   const [lo,hi]=trendBand(g,A||f.b),r=f.b,lw=v=>`${r1(Math.abs(v))} lbs/wk`,over=`over ${Math.round(f.days/7)>=2?Math.round(f.days/7)+' weeks':f.days+' days'}`;
   const f2=trendFit(end,addDays(end,-4)),out=x=>!x?0:x.b+TREND_K*x.se<lo?-1:x.b-TREND_K*x.se>hi?1:0,side=out(f)===out(f2)?out(f):0;
-  const below=side<0,above=side>0,say=(ok,text,adj=0)=>Object.assign(o,{ch:r,ok,text,adj});
+  const below=side<0,above=side>0,ate=side?intake(f.from,end):null;
+  const say=(ok,head,tail,adj=0)=>{const off=!!ate&&ate.gap*adj<0&&Math.abs(ate.gap)>=EAT_GAP;
+    return Object.assign(o,{ch:r,ok,adj:off?0:adj,eat:off,text:head+(off?`. You’ve averaged ${fmt(ate.cal)} cal, ${fmt(Math.abs(ate.gap))} ${ate.gap<0?'under':'over'} your ${fmt(T().cal)} target, so hit the target before changing it.`:tail)})};
   const aim=g==='cut'?`aim ${r1(-hi)}–${r1(-lo)} lbs/wk`:g==='maintain'?'aim to hold steady':'aim 0.25–0.5';
   const verb=r>=0?'Gaining':'Losing',now=`${verb} ${lw(r)} ${over}`;
   if(g==='cut'){
-    if(below)return say(false,`${now}: faster than ${r1(-lo)} lbs/wk risks muscle. Eat about 150 cal more.`,150);
-    if(above)return say(false,`${now} (${aim}). Eat about 150 cal less.`,-150)}
+    if(below)return say(false,now,`: faster than ${r1(-lo)} lbs/wk risks muscle. Eat about 150 cal more.`,150);
+    if(above)return say(false,`${now} (${aim})`,'. Eat about 150 cal less.',-150)}
   else if(g==='maintain'){
-    if(above)return say(false,`${now}. Eat about 150 cal less.`,-150);
-    if(below)return say(false,`${now}. Eat about 150 cal more.`,150)}
+    if(above)return say(false,now,'. Eat about 150 cal less.',-150);
+    if(below)return say(false,now,'. Eat about 150 cal more.',150)}
   else{
-    if(below)return say(false,`${now} (${aim}). Add about 150 cal.`,150);
-    if(above)return say(false,`${now}: too fast, more of it is fat. Cut about 150 cal.`,-150)}
-  if(r>=lo&&r<=hi)return say(true,`${now}. On track.`);
-  return say(null,`${now} (${aim}). Too close to call with normal day-to-day swings, so keep going.`);
+    if(below)return say(false,`${now} (${aim})`,'. Add about 150 cal.',150);
+    if(above)return say(false,now,': too fast, more of it is fat. Cut about 150 cal.',-150)}
+  if(r>=lo&&r<=hi)return say(true,now,'. On track.');
+  return say(null,`${now} (${aim})`,'. Too close to call with normal day-to-day swings, so keep going.');
 }
 const trendText=tr=>tr.ok==null?tr.text:`<span class="${tr.ok?'good':'warn'}">${tr.text}</span>`;
 // After a change the button turns into a note until next Sunday, and the trend starts over from the change (trendFit),

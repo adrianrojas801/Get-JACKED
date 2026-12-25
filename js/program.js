@@ -76,7 +76,6 @@ const DEFAULT_PRESETS=[
  {g:"Mom's food",n:'Corn tortilla',c:60,p:1.5},
  {g:"Mom's food",n:'Flour tortilla',c:140,p:4}
 ];
-const LIFT_GOALS={'Smith bench press':'Started around 205×6–8. Goal: 225×8.','Smith squat':'Started at 165 × 8. Once you hit 10 on all 3 sets, add 5s on each side.','Hack squat':'Backup for when the Smith is taken. Log plates only.','Incline Smith press':'Started around 135. Goal: 155×8.','Incline DB press':'Goal: +5 lbs per hand every 2–4 weeks.','Lat pulldown':'Already strong. Keep adding reps.'};
 
 // ---------- per-person program ----------
 // settings.program = {days:{key:{t,ex:[{n,s,r,rest,ss?,note?}]}}, order:[keys], sched:[Sun..Sat key or 'rest']}
@@ -95,7 +94,60 @@ const EMPTY_PROGRAM={days:{},order:[],sched:['rest','rest','rest','rest','rest',
 const PROG=()=>{const p=cfg().program;return p&&p.days&&Array.isArray(p.order)&&Array.isArray(p.sched)?p:EMPTY_PROGRAM};
 const dayOf=k=>PROG().days[k]||null;
 const titleOf=k=>k==='rest'?'Rest day':(dayOf(k)?dayOf(k).t:'Workout');
-const schedOn=dateKey=>{const k=PROG().sched[parseKey(dateKey).getDay()];return k&&dayOf(k)?k:'rest'};
+const weekdayOn=dateKey=>{const k=PROG().sched[parseKey(dateKey).getDay()];return k&&dayOf(k)?k:'rest'};
+// ---------- missed workouts carry over ----------
+// settings.flow is the day this was turned on (off when missing). The weekly split then says which weekdays you train and
+// the order of the sessions, and each training day gets the next session in line, so a missed one waits for the next
+// training day instead of dropping off the end of the week.
+const flowOn=()=>{const f=cfg().flow;return typeof f==='string'&&/^\d{4}-\d\d-\d\d$/.test(f)?f:null};
+const weekKeys=()=>PROG().sched.filter(k=>k!=='rest'&&dayOf(k));
+// The next two weeks of sessions in order, missed ones first. `week` is one week of sessions, `done` the sessions trained
+// since, oldest first, `start` where the week stands before any of them.
+//  - Skipping ahead leaves what you skipped at the front of the line, once each, and the week carries on from there, so
+//    your sessions keep the order (and the spacing) of your split.
+//  - Doing a session again long before its turn is an extra. It moves nothing.
+//  - Making one up just before its own next turn counts as that turn too, so it doesn't come twice in a row.
+// The database works out who's next the same way for the evening nudge: next_in_line() in supabase/migrations.
+// tests/flow_cases.json holds cases both have to get right, so change them together.
+function lineUp(week,done,start=0){
+  const n=week.length,out=[];if(!n)return out;
+  let p=-1,owed=[];   // p: how many sessions of the week are behind you
+  const at=i=>week[(p+i)%n],did=k=>{
+    if(p<0){p=(week.indexOf(k)+1)%n;return}
+    let d=0;while(at(d)!==k)d++;   // turns until k would be up
+    const late=owed.includes(k);owed=owed.filter(x=>x!==k);
+    if(late?d>1:d*2>n)return;
+    for(let i=0;i<d;i++)if(!owed.includes(at(i)))owed.push(at(i));
+    p=(p+d+1)%n;
+  };
+  for(const k of done)if(week.includes(k))did(k);
+  if(p<0)p=start%n;
+  while(out.length<2*n){const k=owed[0]||at(0);out.push(k);did(k)}
+  return out;
+}
+// The line at the start of day `d` if carry-over was turned on on day `on`: from the sessions done since 2 weeks before
+// that (120 days at most). With none, it starts at that weekday's place in the split.
+const FLOW_BACK=14,FLOW_MAX=120;
+function lineFrom(on,d){
+  const a=addDays(on,-FLOW_BACK),b=addDays(today(),-FLOW_MAX),from=a>b?a:b,at=parseKey(on).getDay();
+  return lineUp(weekKeys(),workoutIndex().list.filter(([,w])=>w.date>=from&&w.date<d&&trained(w)).map(([,w])=>w.prog),PROG().sched.slice(0,at).filter(k=>k!=='rest'&&dayOf(k)).length);
+}
+let LINE={};
+function lineOn(d){
+  const list=workoutIndex().list,set=S.settings,td=today();
+  if(LINE.list!==list||LINE.set!==set||LINE.td!==td)LINE={list,set,td,by:new Map()};
+  if(!LINE.by.has(d))LINE.by.set(d,lineFrom(flowOn(),d));
+  return LINE.by.get(d);
+}
+// The session planned for a day. With carry-over on, days ahead assume you do today's.
+function schedOn(d){
+  const plan=weekdayOn(d);if(!flowOn()||d<flowOn()||plan==='rest')return plan;
+  const td=today();if(d<=td)return lineOn(d)[0]||'rest';
+  const did=trainedDates().has(td),n=weekKeys().length;
+  const line=lineOn(did?addDays(td,1):td);let i=-1;
+  for(let x=did?addDays(td,1):td;x<=d;x=addDays(x,1))if(weekdayOn(x)!=='rest')i++;
+  return line[i<line.length?i:line.length-n+(i-line.length)%n];
+}
 // The session picked on the Workout tab for a day sticks for that day (kept on this phone, last 14 days). Without a pick, the schedule decides.
 // The session for a day: the one you picked, else the one you actually logged that day (it may not be the planned one), else the plan.
 function wpFor(d){const p=(LS.get(lsKey('wp'))||{})[d];if(p&&(p==='rest'||dayOf(p)))return p;return loggedOn(d)||schedOn(d)}

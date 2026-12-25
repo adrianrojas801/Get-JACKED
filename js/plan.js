@@ -60,7 +60,8 @@ ${a.foods||'(not given)'}
 
 Rules
 - Planet Fitness only: Smith machine, cable crossover, hack squat, leg press, dumbbells, machines. No free barbell rack.
-- Double progression: when every set hits the top of the rep range, add weight.
+- Double progression: when every set hits the top of the rep range, add weight. Leading sets at the top two sessions in a row go up on their own.
+- The app can carry a missed workout over to the next training day, so put the days in the order they should be done, with the focus muscles spread over the week.
 - Most sets 0–2 reps short of failure. Isolation can go to failure; a drop set on the last isolation set is fine. Heavy Smith lifts stay 1–2 reps short.
 - Rest 2–3 min on compounds, at least 90 s on isolation. Supersets can rest less between the paired moves.
 - "focus" lists the muscles they most want to improve, taken from their answers, using these keys: ${Object.keys(MUS_NAME).join(', ')}. Give each focus muscle about 12–20 hard sets a week (a lift's main muscles count a full set, helping muscles half) and put its lifts early in the session.
@@ -126,7 +127,7 @@ async function applyPlan(){
   const s=clone(cfg());s.program=clone(np.plan.program);
   if(np.plan.presets&&np.plan.presets.length){const ps=Array.isArray(s.presets)?s.presets:clone(presets());for(const q of np.plan.presets)if(!ps.some(y=>y.n===q.n))ps.push(q);s.presets=ps;
     const gs=Array.isArray(s.foodGroups)?s.foodGroups:foodGroups().slice();for(const q of np.plan.presets)if(!gs.includes(q.g))gs.push(q.g);s.foodGroups=gs}
-  if(np.plan.cal)s.cal=np.plan.cal;if(np.plan.pro)s.pro=np.plan.pro;if(np.plan.focus)s.focus=np.plan.focus;
+  if(np.plan.cal){s.cal=np.plan.cal;s.calAdjOn=today()}if(np.plan.pro)s.pro=np.plan.pro;if(np.plan.focus)s.focus=np.plan.focus;
   putSettings(s);S.newPlan=null;S.wp=null;S.flash='You’re on your new program. You can still change it under Plan.';render();glideTop();
   try{await SB.rpc('mark_intake_applied',{p_id:np.id})}catch(e){}
 }
@@ -149,13 +150,15 @@ function viewPlan(){
     <label class="f">Goal weight<input type="number" inputmode="decimal" data-set="goal" value="${t.goal}"></label>
     </div><label class="f" style="margin-top:22px">Goal<select id="goalsel">${Object.entries(GOALS).map(([v,l])=>`<option value="${v}" ${goalOf()===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
     <div class="muted" style="margin-top:14px">${esc(phaseLine())}. The goal sets the weekly advice; update your targets to match.</div>
-    <ul class="plain muted" style="margin-top:10px">${goalNotes()}</ul></section>`+suggestCard();
+    <ul class="plain muted" style="margin-top:10px">${goalNotes()}</ul></section>`+suggestCard()+roadCard();
   h+=newPlanCard()+viewProgramEditor();
   // The training rules and food tips are reference material, so they stay folded away until asked for.
   h+=`<details class="card how" ${S.howOpen?'open':''}><summary><h2>How this works</h2><span class="muted">Training rules and food tips</span></summary>
     <h3>Training</h3><ul class="plain">
     <li>Keep the same main lifts for 6–8 weeks. Only swap isolation moves.</li>
     <li><b>Double progression:</b> once you hit the top of the rep range on every set, add weight and start again at the bottom of the range.</li>
+    <li>If your first sets are at the top two sessions in a row and a later one isn’t, the first ones go up on their own.</li>
+    <li>Get every workout in. One you missed still counts if you do it later in the week, in any order.</li>
     <li>Take most sets to 0–2 reps short of failure. Isolation moves can go all the way to failure, and a drop set on the last set is fine. Keep heavy Smith lifts at 1–2 reps left.</li>
     <li>Rest 2–3 min on compounds and at least 90 sec on isolation. Supersets let you rest less without losing quality.</li>
     <li>No scheduled deloads. Take an easier week only if your lifts stall for 2+ weeks or your joints and energy feel beat up.</li>
@@ -168,7 +171,7 @@ function viewPlan(){
     <li>Pozole, ceviche, chicken and beef are great. Rice and beans are your bulking carbs.</li>`:genericFood()}</ul>
     <p class="muted">To change your quick-add foods, tap <b>Add foods</b> on Today, then <b>Edit</b>.</p>
     <h3>Where the rules come from</h3><ul class="plain src">${SOURCES.map(([what,who,url])=>`<li>${what} <a href="${url}" target="_blank" rel="noopener">${who}</a></li>`).join('')}</ul>
-    <p class="muted" style="margin-bottom:0">The 10% back-off after a stall, the ±150 calorie steps and the 6–8 week mini-cut are common coaching practice, not tested rules.</p></details>`;
+    <p class="muted" style="margin-bottom:0">These are common coaching practice, not tested rules: the 10% back-off after a stall, first sets going up on their own, the ±150 calorie steps, the 6–8 week mini-cut, the suggested tape goals and what gets picked to fix first.</p></details>`;
   return h;
 }
 

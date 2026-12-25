@@ -3,7 +3,7 @@ with a small Supabase stand-in, then checks the access rules as different people
 
 Needs PostgreSQL 16+ binaries (preinstalled on GitHub's ubuntu-latest). Set PG_BIN to override.
 """
-import glob, os, pathlib, shutil, subprocess, sys, tempfile
+import glob, json, os, pathlib, shutil, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BIN = os.environ.get("PG_BIN") or (sorted(glob.glob("/usr/lib/postgresql/*/bin")) or [""])[-1]
@@ -292,6 +292,97 @@ def main():
               "A person can switch off their own notifications and nobody else's")
         psql("delete from public.push_subs", A)
         check(val("select count(*) from public.push_subs") == "0", "A person can remove their own subscription")
+
+        # Which session is next, with missed workouts carried over: the same cases the app is held to.
+        cases = json.loads((ROOT / "tests/flow_cases.json").read_text())
+        arr = lambda xs: "array[" + ",".join(f"'{x}'" for x in xs) + "]::text[]"
+        got = val("select jsonb_agg(q order by i) from (values " + ",".join(
+            f"({i}, public.next_in_line({arr(c['week'])}, {arr(c['done'])}, {c['start']}))" for i, c in enumerate(cases["line"])) + ") t (i, q)")
+        bad = [c["name"] for c, q in zip(cases["line"], json.loads(got)) if q != c["q"][0]]
+        check(not bad, f"Next in line: the database agrees with the app on {len(cases['line'])} cases" + "".join(f" [{b}]" for b in bad))
+
+        def put(user, coll, id, doc):
+            psql(f"insert into public.docs (user_id, coll, id, data) values ('{user}', '{coll}', '{id}', $j${json.dumps(doc)}$j$) "
+                 "on conflict (user_id, coll, id) do update set data = excluded.data")
+
+        def workout(date, prog, done=True):
+            return {"date": date, "prog": prog, "ex": [{"n": "Lift", "sets": [{"w": 100, "r": "8" if done else "", "d": done}]}]}
+
+        week = ["push", "pull", "legs", "upper", "arms"]
+        program = {"days": {k: {"t": k.capitalize(), "ex": []} for k in week}, "order": week, "sched": cases["sched"]}
+        clear = lambda: psql(f"delete from public.docs where user_id in ('{A}', '{B}')")
+        bad = []
+        for c in cases["day"]:
+            clear()
+            for d, k, *done in c["done"]:
+                put(A, "workouts", f"{d}_{k}", workout(d, k, not done))
+            st = {"program": program, **({"flow": c["flow"]} if c["flow"] else {})}
+            if val(f"select public.planned_session('{A}', $j${json.dumps(st)}$j$, '{c['today']}')") != c["plan"]:
+                bad.append(c["name"])
+        check(not bad, f"Today's session: the database agrees with the app on {len(cases['day'])} cases" + "".join(f" [{b}]" for b in bad))
+
+        # Reminders: who is due, and what it says. 2026-11-18 is a Wednesday; Chicago is 6 hours behind UTC.
+        def device(user, n, tz="America/Chicago", cols="", vals=""):
+            psql(f"insert into public.push_subs (endpoint, user_id, p256dh, auth, tz{cols}) values ('https://push.example.com/device-{n}', '{user}', 'k', 'a', '{tz}'{vals})")
+
+        def due(local, day="2026-11-18"):
+            """[device, title, body] of every nudge due at that hour in Chicago."""
+            r = svc(f"select coalesce(jsonb_agg(jsonb_build_array(right(endpoint, 1), title, body)), '[]') from public.nudges_due(timestamp '{day} {local}:00' at time zone 'America/Chicago')")
+            return json.loads(r.stdout.strip()) if r.returncode == 0 else r.stderr
+
+        clear(); device(A, 1)
+        put(A, "settings", "main", {"program": program, "cal": 2800, "pro": "160", "profile": {"goal": "bulk"}})
+        check(due(8) == [["1", "Morning weigh-in", "Step on the scale before you eat and log it."]] and due(9) == [],
+              "Weigh-in nudge: at the morning hour in the person's own time zone, and only then")
+        put(A, "days", "2026-11-18", {"weight": "165.2"})
+        check(due(8) == [], "No weigh-in nudge once today's weight is logged")
+        put(A, "days", "2026-11-04", {"arm": 15})
+        r = due(8)
+        check(len(r) == 1 and r[0][1] == "Measurement day" and due(8, "2026-11-19")[0][1:] == ["Morning weigh-in", "Step on the scale before you eat and log it."],
+              "Two weeks after the last tape measurement it says so, once that week")
+        check("check-in is ready" in due(8, "2026-11-22")[0][2], "On Sunday the weigh-in nudge mentions last week's check-in")
+        check(due(18) == [["1", "Legs today", "You haven’t logged it yet. Your targets are ready."]], "Workout nudge: names today's session")
+        put(A, "workouts", "2026-11-18_legs", workout("2026-11-18", "legs", False))
+        opened = due(18)
+        put(A, "workouts", "2026-11-18_pull", workout("2026-11-18", "pull"))
+        check(len(opened) == 1 and due(18) == [] and due(18, "2026-11-17") == [],
+              "It still nudges when a workout was only opened, and never after any logged workout or on a rest day")
+        psql(f"delete from public.docs where user_id = '{A}' and coll = 'workouts'")
+        put(A, "settings", "main", {"program": program, "cal": 2800, "pro": "160", "profile": {"goal": "bulk"}, "flow": "2026-11-18"})
+        put(A, "workouts", "2026-11-15_push", workout("2026-11-15", "push"))
+        check(due(18)[0][1] == "Pull today", "With carry-over on, it names the missed session that's next in line")
+
+        eat = lambda c, p, q=1: {"food": [{"n": "Food", "c": c, "p": p, "q": q}]}
+        put(A, "days", "2026-11-18", eat(500, 20, 2))
+        check(due(20) == [], "No food check for someone who doesn't usually log food")
+        for d in ("2026-11-17", "2026-11-16", "2026-11-15", "2026-11-13"):
+            put(A, "days", d, eat(2700, 150))
+        check(due(20) == [["1", "Food check", "1,800 cal and 120 g protein to go today."]], "Food check on a bulk: the calories and protein left, with portions counted")
+        put(A, "days", "2026-11-18", eat(2600, 145))
+        check(due(20) == [], "No food check when the day is close to its targets")
+        put(A, "days", "2026-11-18", {"weight": 165})
+        check("No food logged yet today" in due(20)[0][2], "Food check asks for a rough entry when nothing is logged")
+        put(A, "settings", "main", {"program": program, "cal": 2000, "pro": 170, "profile": {"goal": "cut"}})
+        put(A, "days", "2026-11-18", eat(1200, 160))
+        on_target = due(20)
+        put(A, "days", "2026-11-18", eat(1900, 100))
+        check(on_target == [] and due(20)[0][2] == "70 g protein to go today, with 100 cal left.", "On a cut it only speaks up about protein, never about eating more")
+        psql("update public.push_subs set night = 18", A)
+        r = due(18)
+        check(len(r) == 1 and r[0][1] == "Legs today" and "70 g protein" in r[0][2] and due(20) == [], "Two nudges at the same hour arrive as one")
+        psql("update public.push_subs set notify_food = false, notify_train = false, notify_weigh = false", A)
+        check(due(18) == [] and due(8) == [], "Switched-off nudges are never sent")
+        psql("update public.push_subs set notify_food = true, notify_train = true", A)
+        device(B, 2, "Not/AZone"); device(B, 3); device(B, 4, "America/New_York")
+        put(B, "settings", "main", {"program": {"days": "oops", "sched": 7}, "cal": "lots"})
+        put(B, "days", "2026-11-18", {"food": "oops", "weight": {}})
+        check([x[0] for x in due(18)] == ["1"] and [x[0] for x in due(8)] == ["3"] and [x[0] for x in due(7)] == ["4"],
+              "A bad time zone or odd data on one device doesn't stop anyone else's reminders")
+        check(fails("select * from public.nudges_due(now())", A) and fails(f"select public.planned_session('{A}', '{{}}', current_date)", B)
+              and psql("set role anon; select * from public.nudges_due(now())", ok=False).returncode != 0
+              and svc(f"select public.planned_session('{A}', '{{}}', current_date)").returncode != 0,
+              "Only the server can ask who is due a reminder, and it only ever gets the message")
+        check(fails("update public.push_subs set night = 24", A), "The food check time has to be a real hour")
     except Exception as e:  # a setup step failed
         check(False, f"Database test setup: {e}")
     finally:
