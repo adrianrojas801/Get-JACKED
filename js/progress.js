@@ -309,7 +309,7 @@ function photosCard(){
 
 // ---------- measurements ----------
 // Tape measurements every 2 weeks, kept on the day's log next to weight. Waist is the check on fat; the rest show where size is going.
-const MEAS=[['chest','Chest','nipple line'],['shoulders','Shoulders','widest point'],['arm','Arm','flexed peak'],['waist','Waist','belly button']];
+const MEAS=[['chest','Chest'],['shoulders','Shoulders'],['arm','Arm'],['waist','Waist']];
 const measDays=()=>Object.values(S.days).filter(d=>d&&MEAS.some(([f])=>num(d[f]))).sort((a,b)=>a.date.localeCompare(b.date));
 const measDue=()=>{const ds=measDays();return !ds.length||daysBetween(ds[ds.length-1].date,today())>=14};
 function measCard(){

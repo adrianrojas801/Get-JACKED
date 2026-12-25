@@ -102,19 +102,18 @@ function refreshFood(d,changed){
   if(changed){const li=[...$('#flog').querySelectorAll('li')].find(l=>l.dataset.fn===changed);if(li)li.classList.add('pop')}
   app.querySelectorAll('.chips button[data-i]').forEach(c=>{const src=FOOD_SRC[c.dataset.act],p=src&&src()[+c.dataset.i];if(!p)return;const q=pq(d,p);c.classList.toggle('has',q>0);const sp=c.querySelector('.qn');if(sp)sp.textContent='×'+q});
 }
-// Weight, steps and creatine are always there. The rest only show if you've used them lately, or under More.
-const BODY_MORE=[['sleep','Sleep (hrs)','7.5','0.1',14],['cardio','Cardio (min)','20','1',14]];
-const usedLately=(f,days)=>{for(let i=0;i<days;i++){const d=S.days[addDays(today(),-i)];if(d&&num(d[f])!=null)return true}return false};
+// Everything you can log about the day, always in the same place. Measurements are every 2 weeks, so they're one small row
+// that shows the last numbers in gray, and says how to measure when it's time.
 function bodyCard(k,d){
   const fld=(f,l,ph,step='0.1')=>`<label class="f">${l}<input type="number" inputmode="decimal" step="${step}" data-day="${f}" value="${d[f]??''}" placeholder="${ph}"></label>`;
-  const lastW=(()=>{const ks=Object.keys(S.days).filter(x=>x<k&&num(S.days[x].weight)).sort();const lw=ks.length?num(S.days[ks[ks.length-1]].weight):(cfg().profile&&cfg().profile.weight);return lw?Number(lw).toFixed(1):'lbs'})();
-  const measOn=S.bodyMore||MEAS.some(([f])=>num(d[f])!=null)||(k===today()&&measDue()&&measDays().length>0);
-  const shown=BODY_MORE.filter(([f,,,,days])=>S.bodyMore||num(d[f])!=null||usedLately(f,days)),hidden=BODY_MORE.length-shown.length;
-  const more=[...BODY_MORE.filter(m=>!shown.includes(m)).map(m=>m[1].split(' ')[0].toLowerCase()),...(measOn?[]:['measurements'])].join(', ');
+  const before=Object.keys(S.days).filter(x=>x<k).sort(),lastOf=f=>{for(let i=before.length-1;i>=0;i--){const v=num(S.days[before[i]][f]);if(v)return v}return null};
+  const lw=lastOf('weight')||(cfg().profile&&cfg().profile.weight),due=k===today()&&measDue(),ds=measDays();
+  const when=due?'Due now':k===today()&&ds.length?'Next '+short(addDays(ds[ds.length-1].date,14)):'';
   return `<div class="card"><div class="row between"><h2 style="margin:0">Body</h2><label class="check"><input type="checkbox" data-day="creatine" ${d.creatine?'checked':''}> Creatine</label></div>
-    <div class="grid2 nums" style="margin-top:18px">${fld('weight','Weight (lbs)',lastW)}${fld('steps','Steps','8000','1')}${shown.map(([f,l,ph,st])=>fld(f,l,ph,st)).join('')}</div>
-    ${measOn?`<h3>${k===today()&&measDue()?'Measurement day (every 2 weeks)':'Measurements (in)'}</h3><div class="grid2 nums">${MEAS.map(([f,l,where])=>fld(f,l,where)).join('')}</div>`:''}
-    ${hidden||S.bodyMore||!measOn?`<button class="link" data-act="bodymore" style="margin-top:6px">${S.bodyMore?'Show less':more.charAt(0).toUpperCase()+more.slice(1)}</button>`:''}</div>`;
+    <div class="grid2 nums" style="margin-top:18px">${fld('weight','Weight (lbs)',lw?Number(lw).toFixed(1):'lbs')}${fld('steps','Steps','8000','1')}${fld('sleep','Sleep (hrs)','7.5')}${fld('cardio','Cardio (min)','20','1')}</div>
+    <div class="row between measrow"><h3>Measurements (in)</h3>${when?`<span class="muted">${when}</span>`:''}</div>
+    <div class="nums four">${MEAS.map(([f,l])=>fld(f,l,lastOf(f)||'–')).join('')}</div>
+    ${due?'<div class="muted" style="margin-top:12px">Every 2 weeks. Chest at the nipple line, shoulders at the widest point, arm flexed at its peak, waist at the belly button.</div>':''}</div>`;
 }
 // ---------- getting set up ----------
 // A short checklist on Today for anyone who hasn't done the basics yet. It goes away when they're done, or on Hide.
@@ -122,7 +121,7 @@ const firstSteps=()=>[
   ['Log a workout',Object.values(S.workouts).some(trained),'Tap Open workout and log your sets.'],
   ['Weigh in',Object.values(S.days).some(d=>d&&num(d.weight)),'In the morning, before you eat. It goes under Body.'],
   ['Log a day of food',Object.values(S.days).some(d=>d&&(d.food||[]).length),'Tap a food under Food, or Add foods for the full list.'],
-  ['Take your starting measurements',measDays().length>0,'Under Body, tap the link at the bottom.']];
+  ['Take your starting measurements',measDays().length>0,'At the bottom of Body.']];
 function firstStepsCard(){
   if(cfg().welcomed)return '';
   const st=firstSteps(),done=st.filter(x=>x[1]).length;if(done===st.length)return '';
@@ -131,15 +130,13 @@ function firstStepsCard(){
     <button class="link" data-act="welcomed">Hide this</button></div>`;
 }
 // The top of Today: the session, the muscles it's for, and the week. The figure shows whichever side does most of the work.
-// On a rest day it shows what you trained in the last 2 days and says what's next.
+// On a rest day the figure is at rest too, with nothing lit, and the line says what's next.
 function todayStage(k,prog,isToday){
   const rest=prog==='rest',w=rest?null:S.workouts[wid(k,prog)],trainedToday=trainedDates().has(k),ex=w?w.ex:rest?[]:(dayOf(prog)||{ex:[]}).ex;
   let lv=musLevels(ex).lv,line='';
   if(rest){
-    const L=workoutIndex().list,from=addDays(k,-2);let last=null;for(let i=L.length-1;i>=0&&L[i][1].date>=from&&!last;i--)if(L[i][1].date<k&&trained(L[i][1]))last=L[i][1];
-    lv=last?musLevels(last.ex).lv:{};for(const m in lv)lv[m]=lv[m]>1?2:0;
     const nx=[1,2,3,4,5,6,7].find(i=>schedOn(addDays(k,i))!=='rest');
-    line='Walk or 8–10k steps.'+(nx?` Next: ${esc(titleOf(schedOn(addDays(k,nx))))}, ${nx===1?'tomorrow':parseKey(addDays(k,nx)).toLocaleDateString(undefined,{weekday:'long'})}.`:'');
+    line=(isToday?'Walk or 8–10k steps. ':'')+(nx?`Next: ${esc(titleOf(schedOn(addDays(k,nx))))}, ${nx===1&&isToday?'tomorrow':parseKey(addDays(k,nx)).toLocaleDateString(undefined,{weekday:'long'})}.`:'');
   }else{
     const sets=ex.reduce((a,e)=>a+(Array.isArray(e.sets)?e.sets.length:num(e.s)||0),0),n=ex.length;
     if(w&&w.done)line=['Finished',minutesOf(w)?minutesOf(w)+' min':'',volumeOf(w)?fmt(volumeOf(w))+' lbs':''].filter(Boolean).join(' · ');
@@ -147,7 +144,7 @@ function todayStage(k,prog,isToday){
     else{const mins=usualMinutes(prog,k);line=`${n} lift${n===1?'':'s'} · ${sets} sets${mins?` · about ${mins} min`:''}`}
   }
   const sk=streaks(),plan=plannedPerWeek(),wk=weekStats(weekStart(k)),[name,sub]=stageName(titleOn(k,prog));if(sub)line=`${esc(sub)}<br>${line}`;
-  return `<section class="stage night tstage">${stageFig(lv)}
+  return `<section class="stage night tstage">${stageFig(lv,rest?'whole':'')}
     <div class="daynav"><button data-act="day" data-v="-1" aria-label="Previous day">${ico('prev')}</button><b>${isToday?'Today':nice(k)}</b>${isToday?'':`<button data-act="day" data-v="1" aria-label="Next day">${ico('next')}</button><button class="link" data-act="gotoday">Jump to today</button>`}</div>
     <div class="stagetxt"><h2>${esc(name)}</h2><div class="muted">${line}</div></div>
     ${weekStrip(k)}${rest?'':`<button class="primary big" data-act="startw">${w&&w.done?'See workout':wLive(w)&&trainedToday?'Continue workout':'Open workout'}</button>`}

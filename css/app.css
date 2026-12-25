@@ -109,20 +109,22 @@ main>.banner{margin:0}
 .stage>:not(.stagefig){position:relative;z-index:1}
 .stage>.row.between:first-child{padding-top:16px;margin-bottom:12px}
 .seg.night+.stage>.row.between:first-child{padding-top:12px}
-.tstage{padding-bottom:22px;min-height:min(500px,calc(100svh - 290px));display:flex;flex-direction:column}
-.stagetxt{margin-top:auto;padding-top:112px;margin-bottom:18px}
+.tstage{padding-bottom:22px}
+/* Less room above the title on a short screen (a phone browser with its bars), so the rings still show under it. */
+.stagetxt{padding-top:clamp(52px,calc(100svh - 680px),112px);margin-bottom:18px}
 .stagetxt .muted{font-size:15px;margin-top:10px}
 .daynav{display:flex;align-items:center;gap:2px;margin:0 -10px;font-family:var(--display);font-size:17px}
 .daynav button{width:40px;height:40px;min-height:0;padding:0;display:grid;place-items:center;border:none;color:var(--muted)}
 .daynav b{font-weight:400}
-.daynav .link{width:auto;margin-left:auto;padding:0 10px;font-size:14px}
+.daynav .link{position:relative;width:auto;margin-left:auto;padding:0 10px;font-size:14px;color:var(--text)}
+.daynav .link::before{content:'';position:absolute;z-index:-1;inset:4px 0;background:var(--bg);opacity:.72;filter:blur(9px)}
 .stage .big{margin-top:22px}
 .stagefoot{margin-top:16px;color:var(--muted);font-size:13.5px}
 .buddy{margin-top:4px;color:var(--text)}
 /* Words over a lit muscle carry their own shade, so they read wherever the figure ends up behind them. */
-.stagetxt h2,.stagetxt .muted{position:relative;width:fit-content;max-width:100%}
-.stagetxt h2::before,.stagetxt .muted::before{content:'';position:absolute;z-index:-1;inset:0 -16px;background:var(--bg);opacity:.74;filter:blur(16px)}
-.stagetxt .muted::before{inset:-6px -14px;opacity:.9;filter:blur(10px)}
+.stagetxt h2,.stagetxt .muted,.authbox h1,.authbox h1~.muted{position:relative;width:fit-content;max-width:100%}
+.stagetxt h2::before,.stagetxt .muted::before,.authbox h1::before,.authbox h1~.muted::before{content:'';position:absolute;z-index:-1;inset:0 -16px;background:var(--bg);opacity:.74;filter:blur(16px)}
+.stagetxt .muted::before,.authbox h1~.muted::before{inset:-6px -14px;opacity:.9;filter:blur(10px)}
 .tstage .wkstrip{position:relative}
 .tstage .wkstrip::before{content:'';position:absolute;z-index:-1;inset:-30px -100vmax -120px;background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--bg) 88%,transparent) 30px,var(--bg) 60px)}
 /* With room to spare the whole figure fits, so it isn't cut off at the edge of the column. */
@@ -193,6 +195,8 @@ input:autofill{background:var(--bg);color:var(--text)}
 /* Fields that are the point of the section get the big numerals. */
 .nums input{font:300 34px/1.1 var(--display);letter-spacing:-.03em;padding:4px 0 8px}
 .nums input::placeholder{opacity:.55}
+.nums.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.nums.four label.f{font-size:13px}.nums.four input{font-size:23px;font-weight:400}
+.measrow{margin:28px 0 10px}
 
 /* ---------- buttons ---------- */
 button,label.btn{font:500 15px/1.2 var(--display);letter-spacing:.005em;color:var(--text);background:none;border:1px solid color-mix(in srgb,var(--text) 26%,transparent);border-radius:0;padding:0 18px;min-height:46px;cursor:pointer;touch-action:manipulation;transition:opacity .15s,background .2s,color .2s,border-color .2s}
@@ -457,7 +461,9 @@ body.signedout header,body.signedout main,body.signedout nav,body.signedout #tim
 .authbox h1,.boot h1{font-size:clamp(54px,17vw,76px);font-weight:300;letter-spacing:-.045em;line-height:.9;white-space:normal;overflow:visible}
 .authbox h2{font-size:34px;font-weight:300;letter-spacing:-.03em}
 .authbox .muted{margin-top:12px;font-size:15px}
-#auth form{display:flex;flex-direction:column;gap:16px;margin-top:26px}
+#auth form{position:relative;display:flex;flex-direction:column;gap:16px;margin-top:26px}
+/* The figure is gone by the time the form starts, on a short screen too. */
+#auth form::before{content:'';position:absolute;z-index:-1;inset:-44px -100vmax -40vh;background:linear-gradient(to bottom,transparent,var(--bg) 52px)}
 #auth form .primary{min-height:58px;font-size:17px;margin-top:2px}
 #auth .link{align-self:center;color:var(--muted)}
 #auth .ok{color:var(--good);font-size:14px}

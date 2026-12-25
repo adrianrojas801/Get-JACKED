@@ -57,7 +57,7 @@ The scripts in `js/` share one global scope and load in this order, so a file ca
 
 ### Screens
 
-- **Today:** today's session and the week, then calories, protein and steps in rings, six top foods, the food log, and a short body section. **Add foods** opens the full list. The camera button next to it appears only when photo estimates are set up.
+- **Today:** today's session and the week, then calories, protein and steps in rings, six top foods, the food log, and Body (weight, steps, sleep, cardio, measurements). **Add foods** opens the full list. The camera button next to it appears only when photo estimates are set up.
 - **Workout:** one open exercise at a time with sets, a target, and a rest timer.
 - **Progress:** Body, Lifts and Friends. Lifts ends with a calendar of every workout. A section with no data yet is hidden or one line.
 - **Plan:** targets and the program editor. Account (top-right initial) has sharing, steps, reminders and intake requests for the admin.

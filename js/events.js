@@ -74,7 +74,6 @@ app.addEventListener('click',e=>{
   else if(act==='qedit'){S.qedit=!S.qedit;render()}
   else if(act==='foods'){S.sheet='foods';S.fq='';S.qedit=false;render();probeEstimates()}
   else if(act==='sheetx'){S.sheet=null;S.qedit=false;render()}
-  else if(act==='bodymore'){S.bodyMore=!S.bodyMore;render()}
   else if(act==='intake')submitIntake();
   else if(act==='meback')toggleAccount();
   else if(act==='reqload'){S.reqs=null;S.reqErr=null;render()}

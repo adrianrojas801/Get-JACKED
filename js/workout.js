@@ -106,11 +106,11 @@ function bodySVG(lv,cls,opts={}){
 const FIG_BACKSIDE=['traps','rdelt','uback','lats','lback','glutes','hams','triceps','calves'],FIG_FRONTSIDE=['uchest','chest','fdelt','biceps','abs','obliques','quads','adductors','calves'];
 const figSide=lv=>{const sum=ks=>ks.reduce((a,k)=>a+Math.max(0,(lv[k]||0)-1),0);return sum(FIG_BACKSIDE)>sum(FIG_FRONTSIDE)?'back':'front'};
 // The large figure on a stage, framed on what's being trained: the torso, the legs on a leg day, or the whole body when
-// it's a real mix. Legs show from the front, unless the session is all hamstrings and glutes.
+// it's a real mix. show asks for one of them by name. Legs show from the front, unless the session is all hamstrings and glutes.
 const FIG_LEGS=['quads','hams','glutes','adductors','calves'],FIG_CORE=['abs','obliques','lback'];
-function stageFig(lv){
+function stageFig(lv,show=''){
   let legs=0,top=0;for(const k in lv){const n=Math.max(0,lv[k]-1);if(FIG_LEGS.includes(k))legs+=n;else if(!FIG_CORE.includes(k))top+=n}
-  const share=legs+top?legs/(legs+top):0,frame=share>=.65?'legs':share>=.3?'whole':'torso';
+  const share=legs+top?legs/(legs+top):0,frame=show||(share>=.65?'legs':share>=.3?'whole':'torso');
   const side=frame==='legs'?(lv.quads||0)>=2||(lv.quads||0)>=Math.max(lv.hams||0,lv.glutes||0)?'front':'back':figSide(lv);
   return `<div class="stagefig ${frame}">${bodySVG(lv,'',{night:true,side,box:frame==='legs'?'14 82 72 100':''})}</div>`;
 }

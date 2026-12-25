@@ -353,10 +353,11 @@ async def with_history(browser, errors):
     check("week check-in" not in (await page.inner_text("#app")).lower() and (await settings(page)).get("checkin") == sunday,
           "Got it puts the check-in away until next week")
     check("same as yesterday" in app and "try " in app and " g for " in app and "burrito" in (await page.inner_text(".chips")).lower()
-          and await page.locator(".chips button").count() == 6 and not await page.is_visible("input[data-day=sleep]"),
-          "Today fits the essentials: six most-used foods, yesterday's log, a protein idea, and only the body fields you use")
-    await page.click("button[data-act=bodymore]"); await idle(page, 150)
-    check(await page.is_visible("input[data-day=sleep]") and await page.is_visible("input[data-day=waist]"), "Sleep, cardio and waist open on request")
+          and await page.locator(".chips button").count() == 6,
+          "Today fits the essentials: six most-used foods, yesterday's log and a protein idea")
+    body = [await page.is_visible(f"input[data-day={f}]") for f in ("weight", "steps", "sleep", "cardio", "chest", "shoulders", "arm", "waist")]
+    check(all(body) and await page.get_attribute("input[data-day=waist]", "placeholder") == "32" and await page.locator("button[data-act=bodymore]").count() == 0,
+          "Cardio, sleep and measurements are always there under Body, with the last numbers in gray")
     await page.click("button[data-act=quick]"); await idle(page, 300)
     food = await page.evaluate(f"(window.__docs['days/{ago(0)}']||{{}}).food||[]")
     check(len(food) == 1 and food[0]["n"] == "Burrito" and "700" in await page.inner_text("#hero"),
@@ -1094,6 +1095,11 @@ async def the_look(browser, errors):
         const box = t.querySelector('svg').viewBox.baseVal; return [t.firstElementChild.classList[1], box.y > 60, t.querySelectorAll('.lit').length > 0] };
       return [day('Smith squat', 'Leg extension', 'Standing calf raise machine'), day('Seated leg curl'), day('Smith bench press', 'Lat pulldown'), day('Smith squat', 'Smith bench press', 'Lat pulldown', 'Seated leg curl')] })()""")
     check([f[0] for f in frames] == ["legs", "legs", "torso", "whole"] and [f[1] for f in frames] == [True, True, False, False] and all(f[2] for f in frames), f"A leg day shows the legs, not a blank back {frames}")
+
+    # A rest day shows a body at rest, whatever was trained the day before.
+    rest = await page.evaluate("""(() => { const t = document.createElement('div'); t.innerHTML = todayStage(today(), 'rest', true);
+      return [t.querySelector('.stagefig').classList[1], t.querySelectorAll('.lit').length, t.querySelector('h2').textContent, t.textContent.includes('Walk or'), todayStage(addDays(today(), -3), 'rest', false).includes('tomorrow')] })()""")
+    check(rest == ["whole", 0, "Rest day", True, False], f"A rest day has no muscles lit {rest}")
 
     # Today's numbers: big rings right under the session, and logging a food moves them in place.
     await page.evaluate("S.tab = 'today'; S.settings.presets = [{n: 'Eggs', c: 1350, p: 75, g: 'Meals'}]; delete S.days[today()]; render()")
