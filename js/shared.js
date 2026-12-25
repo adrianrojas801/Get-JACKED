@@ -31,10 +31,14 @@ function weekStrip(k){
     const st=tr.has(x)?'done':plan&&x>=from?(x<td?'miss':'plan'):'rest';
     return `<div class="wd ${st}${x===td?' now':''}" title="${n}: ${({done:'done',miss:'missed',plan:'planned',rest:'rest'})[st]}"><span>${n[0]}</span><i>${st==='done'?'✓':''}</i></div>`}).join('')+`</div>`;
 }
-// One of the day's numbers against its target: the number large, and a line that fills under it.
-const gauge=(v,t,label,unit='')=>`<div class="gauge ${t&&v>=t?'done':''}"><span>${label}</span><b>${fmt(v)}</b><small>of ${fmt(t)}${unit}</small><i aria-hidden="true"><u style="width:${Math.max(0,Math.min(100,t?v/t*100:0)).toFixed(1)}%"></u></i></div>`;
+// One of the day's numbers inside a ring that fills up to its target. A tick shows once it's hit.
+const RING=2*Math.PI*45;
+function ring(v,t,label,unit=''){
+  const n=fmt(v),hit=t&&v>=t,left=RING*(1-Math.max(0,Math.min(1,t?v/t:0)));
+  return `<div class="ring ${hit?'done':''}"><div><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle class="arc" cx="50" cy="50" r="45" transform="rotate(-90 50 50)" stroke-dasharray="${RING.toFixed(1)}" style="stroke-dashoffset:${left.toFixed(1)}"/></svg><b${n.length>5?' class="long"':''}>${n}</b></div><span>${label}</span><small>${hit?'✓ ':''}of ${fmt(t)}${unit}</small></div>`;
+}
 const STEP_GOAL=8000;
-function hero(d,t){const tot=foodTotals(d);return `<div class="card" id="hero"><div class="gauges">${gauge(tot.c,t.cal,'Calories')}${gauge(tot.p,t.pro,'Protein',' g')}${gauge(num(d.steps)||0,STEP_GOAL,'Steps')}</div></div>`}
+function hero(d,t){const tot=foodTotals(d);return `<div class="card" id="hero"><div class="rings">${ring(tot.c,t.cal,'Calories')}${ring(tot.p,t.pro,'Protein',' g')}${ring(num(d.steps)||0,STEP_GOAL,'Steps')}</div></div>`}
 
 // ---------- board (weekly totals shared with everyone on the app) ----------
 // Only these totals leave your private data. Turn it off under Account.

@@ -94,17 +94,26 @@ const FIG_BACK=[...FIG_ARMS,
 // Muscles that sit deeper or aren't tracked: the neck and the kneecaps, drawn as part of the body so the outline reads as a person.
 const FIG_PLAIN={front:['M45.6 21 C46 25.4 47.6 30 49.7 34.2 L49.7 36 C47.4 35.8 46 35.4 45.4 34.6 C45.6 30 45.4 25.4 45.6 21 Z','M36.8 145.6 C38.6 144.8 40.6 145.2 41.6 146.6 C41.6 148.6 40.6 150.2 39 150.4 C37.4 150 36.6 148 36.8 145.6 Z'],back:[]};
 // lv: {muscle: 0..3}. opts.side: 'front' or 'back' for one figure, otherwise both. opts.night: for the forest stage.
-// opts.tap makes muscles tappable (data-mus); opts.sel outlines one.
+// opts.box: the part of the figure to show, as an SVG viewBox. opts.tap makes muscles tappable (data-mus); opts.sel outlines one.
 function bodySVG(lv,cls,opts={}){
   const g=opts.night?'n':'m',one=(list,plain)=>{
     const half=`<g fill="url(#${g}b)">${FIG_BODY.map(d=>`<path d="${d}"/>`).join('')}</g><g class="seam">${plain.map(d=>`<path d="${d}" fill="url(#${g}0)"/>`).join('')}${list.map(([k,d])=>`<path d="${d}" fill="url(#${g}${Math.min(3,lv[k]||0)})"${opts.tap?` data-mus="${k}"`:''}${lv[k]||opts.sel===k?` class="${lv[k]?'lit':''}${opts.sel===k?' msel':''}"`:''}/>`).join('')}</g>`;
     return `<g>${half}</g><g transform="matrix(-1 0 0 1 100 0)">${half}</g>`};
   const F=()=>one(FIG_FRONT,FIG_PLAIN.front),B=()=>one(FIG_BACK,FIG_PLAIN.back);
-  return `<svg class="${cls}" viewBox="${opts.side?'10 1 80 197':'10 1 176 197'}" aria-hidden="true">${opts.side==='back'?B():F()}${opts.side?'':`<g transform="translate(96 0)">${B()}</g>`}</svg>`;
+  return `<svg class="${cls}" viewBox="${opts.box||(opts.side?'10 1 80 197':'10 1 176 197')}" aria-hidden="true">${opts.side==='back'?B():F()}${opts.side?'':`<g transform="translate(96 0)">${B()}</g>`}</svg>`;
 }
 // Which side of the body a set of lit muscles is mostly on, for the places that only have room for one figure.
 const FIG_BACKSIDE=['traps','rdelt','uback','lats','lback','glutes','hams','triceps','calves'],FIG_FRONTSIDE=['uchest','chest','fdelt','biceps','abs','obliques','quads','adductors','calves'];
 const figSide=lv=>{const sum=ks=>ks.reduce((a,k)=>a+Math.max(0,(lv[k]||0)-1),0);return sum(FIG_BACKSIDE)>sum(FIG_FRONTSIDE)?'back':'front'};
+// The large figure on a stage, framed on what's being trained: the torso, the legs on a leg day, or the whole body when
+// it's a real mix. Legs show from the front, unless the session is all hamstrings and glutes.
+const FIG_LEGS=['quads','hams','glutes','adductors','calves'],FIG_CORE=['abs','obliques','lback'];
+function stageFig(lv){
+  let legs=0,top=0;for(const k in lv){const n=Math.max(0,lv[k]-1);if(FIG_LEGS.includes(k))legs+=n;else if(!FIG_CORE.includes(k))top+=n}
+  const share=legs+top?legs/(legs+top):0,frame=share>=.65?'legs':share>=.3?'whole':'torso';
+  const side=frame==='legs'?(lv.quads||0)>=2||(lv.quads||0)>=Math.max(lv.hams||0,lv.glutes||0)?'front':'back':figSide(lv);
+  return `<div class="stagefig ${frame}">${bodySVG(lv,'',{night:true,side,box:frame==='legs'?'14 82 72 100':''})}</div>`;
+}
 // How strongly each muscle is lit for a list of exercises, by its share of the sets. top: main muscles with their sets, most first.
 function musLevels(ex){
   const sc={},pc={},lv={};
@@ -117,7 +126,7 @@ function exFig(name){const mm=musFor(name);if(!mm)return '';const lv={};mm.s.for
 function workoutStage(w,id,picker){
   const {lv,top}=musLevels(w.ex),live=wLive(w),done=w.ex.reduce((a,e)=>a+e.sets.filter(s=>s.d).length,0),all=w.ex.reduce((a,e)=>a+e.sets.length,0),lowSleep=num((S.days[w.date]||{}).sleep)&&num(S.days[w.date].sleep)<6,[name,sub]=stageName(w.title);
   const acts=S.reorder?'':[live&&!w.done&&!w.off?`<button class="small ${lowSleep?'primary':''}" data-act="offask">Off day</button>`:'',live?`<button class="small" data-act="wreset">${done||w.done?'Reset':'Undo start'}</button>`:'',`<button class="small withico" data-act="reorder">${ico('order')}Reorder</button>`].join('');
-  return `<section class="stage night wstage ${live?'live':''}"><div class="stagefig">${bodySVG(lv,'',{night:true,side:figSide(lv)})}</div>${picker}
+  return `<section class="stage night wstage ${live?'live':''}">${stageFig(lv)}${picker}
     <div class="stagetxt"><h2>${esc(name)}</h2><div class="muted">${sub?esc(sub)+'<br>':''}${live?`${done} of ${all} sets${w.done?' · finished ✓':''}`:`${w.ex.length} lifts · ${all} sets`}</div></div>
     ${live?bar(done,all||1):top.length?`<ul class="mlist" aria-label="Sets per muscle in this session">${top.slice(0,6).map(([k,n])=>`<li><span>${MUS_NAME[k]}</span><span>${n}</span></li>`).join('')}</ul>`:''}
     ${w.done?summary(w,id,done):''}${acts?`<div class="row wrap actions">${acts}</div>`:''}

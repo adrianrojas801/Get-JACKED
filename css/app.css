@@ -102,11 +102,15 @@ main>.banner{margin:0}
 .stagefig svg{display:block;width:100%;height:auto}
 /* The figure fades into the stage where the words are. */
 .stagefig::after{content:'';position:absolute;inset:0;background:linear-gradient(to right,var(--bg) 5%,color-mix(in srgb,var(--bg) 74%,transparent) 16%,color-mix(in srgb,var(--bg) 38%,transparent) 28%,color-mix(in srgb,var(--bg) 12%,transparent) 40%,transparent 54%),linear-gradient(to bottom,transparent 21%,color-mix(in srgb,var(--bg) 14%,transparent) 27%,color-mix(in srgb,var(--bg) 72%,transparent) 38%,var(--bg) 49%)}
+.stagefig.legs{top:0;right:-12%;width:80%;max-width:416px}
+.stagefig.legs::after{background:linear-gradient(to right,var(--bg) 14%,color-mix(in srgb,var(--bg) 58%,transparent) 21%,color-mix(in srgb,var(--bg) 16%,transparent) 35%,transparent 48%),linear-gradient(to bottom,transparent 40%,color-mix(in srgb,var(--bg) 30%,transparent) 54%,color-mix(in srgb,var(--bg) 80%,transparent) 72%,var(--bg) 90%)}
+.stagefig.whole{top:4px;right:-3%;width:56%;max-width:290px}
+.stagefig.whole::after{background:linear-gradient(to right,var(--bg) 2%,transparent 26%),linear-gradient(to bottom,transparent 34%,color-mix(in srgb,var(--bg) 66%,transparent) 56%,var(--bg) 78%)}
 .stage>:not(.stagefig){position:relative;z-index:1}
 .stage>.row.between:first-child{padding-top:16px;margin-bottom:12px}
 .seg.night+.stage>.row.between:first-child{padding-top:12px}
-.tstage{min-height:min(560px,calc(100svh - 236px));display:flex;flex-direction:column}
-.stagetxt{margin-top:auto;padding-top:150px;margin-bottom:22px}
+.tstage{padding-bottom:22px;min-height:min(500px,calc(100svh - 290px));display:flex;flex-direction:column}
+.stagetxt{margin-top:auto;padding-top:112px;margin-bottom:18px}
 .stagetxt .muted{font-size:15px;margin-top:10px}
 .daynav{display:flex;align-items:center;gap:2px;margin:0 -10px;font-family:var(--display);font-size:17px}
 .daynav button{width:40px;height:40px;min-height:0;padding:0;display:grid;place-items:center;border:none;color:var(--muted)}
@@ -115,8 +119,14 @@ main>.banner{margin:0}
 .stage .big{margin-top:22px}
 .stagefoot{margin-top:16px;color:var(--muted);font-size:13.5px}
 .buddy{margin-top:4px;color:var(--text)}
+/* Words over a lit muscle carry their own shade, so they read wherever the figure ends up behind them. */
+.stagetxt h2,.stagetxt .muted{position:relative;width:fit-content;max-width:100%}
+.stagetxt h2::before,.stagetxt .muted::before{content:'';position:absolute;z-index:-1;inset:0 -16px;background:var(--bg);opacity:.74;filter:blur(16px)}
+.stagetxt .muted::before{inset:-6px -14px;opacity:.9;filter:blur(10px)}
+.tstage .wkstrip{position:relative}
+.tstage .wkstrip::before{content:'';position:absolute;z-index:-1;inset:-30px -100vmax -120px;background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--bg) 88%,transparent) 30px,var(--bg) 60px)}
 /* With room to spare the whole figure fits, so it isn't cut off at the edge of the column. */
-@media (min-width:640px){.stagefig,.wstage .stagefig{right:0;width:64%;top:-116px}}
+@media (min-width:640px){.stagefig.torso,.wstage .stagefig.torso{right:0;width:64%;top:-116px}.stagefig.legs,.wstage .stagefig.legs{right:0}.stagefig.whole,.wstage .stagefig.whole{right:24px}}
 /* the week */
 .wkstrip{display:grid;grid-template-columns:repeat(7,1fr)}
 .wd{display:flex;flex-direction:column;align-items:center;gap:9px;padding:10px 0 0;border-top:1px solid var(--line);color:var(--muted)}
@@ -129,14 +139,22 @@ main>.banner{margin:0}
 .wd.now{border-top-color:var(--text);box-shadow:inset 0 1px 0 var(--text);color:var(--text)}
 
 /* ---------- numbers ---------- */
+/* The day's three numbers. The one place with a thick line: they should be the first thing you see under the session. */
+.rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;text-align:center;max-width:460px;margin:0 auto}
+.ring>div{position:relative}
+.ring svg{display:block;width:100%}
+.ring circle{fill:none;stroke-width:9;stroke:color-mix(in srgb,var(--lit) 17%,var(--bg))}
+.ring .arc{stroke:var(--lit);transition:stroke-dashoffset .7s var(--ease)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font:400 clamp(21px,7vw,28px)/1 var(--display);letter-spacing:-.03em}
+.ring b.long{font-size:clamp(18px,6vw,24px)}
+.ring span{display:block;margin-top:10px;font:500 15px/1.2 var(--display)}
+.ring small{font-size:13px;color:var(--muted)}
+.ring.done small{color:var(--good);font-weight:600}
 .gauges{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:18px}
 .gauge{display:flex;flex-direction:column;min-width:0}
 .gauge span{font-size:13.5px;color:var(--muted)}
 .gauge b{font:300 clamp(30px,9.6vw,40px)/1.1 var(--display);letter-spacing:-.035em;margin-top:2px}
 .gauge small{font-size:13px;color:var(--muted)}
-.gauge i{display:block;height:2px;background:var(--line);margin-top:12px}
-.gauge i u{display:block;height:100%;background:var(--fill);transition:width .6s var(--ease)}
-.gauge.done i u{background:var(--lit)}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
 .kpi{padding:14px 0;border-top:1px solid var(--line)}
 .kpi:nth-child(-n+2){border-top:none;padding-top:4px}
@@ -182,7 +200,7 @@ label.btn{display:inline-flex;align-items:center;gap:10px}
 button:active:not(:disabled),label.btn:active{opacity:.55}
 button:focus-visible,summary:focus-visible,a:focus-visible,[role=button]:focus-visible{outline:2px solid var(--text);outline-offset:3px}
 button:disabled{opacity:.3;cursor:default}
-@media (hover:hover){button:hover:not(:disabled):not(.link),label.btn:hover{border-color:var(--text)}.exrow:hover b,.chips button:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}}
+@media (hover:hover){button:hover:not(:disabled):not(.link),label.btn:hover{border-color:var(--text)}.exrow:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}}
 button.primary{background:var(--fill);border-color:var(--fill);color:var(--onfill)}
 button.small{min-height:38px;padding:0 14px;font-size:14.5px}
 button.small.primary{white-space:nowrap;flex:none}
@@ -234,15 +252,19 @@ table.board tr.me td:first-child{font-weight:600}
 .tag.off{color:var(--muted);text-decoration:line-through;border-style:dashed}
 
 /* ---------- food ---------- */
-.chips{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
-.chips button{position:relative;min-height:62px;border:none;border-top:1px solid var(--line);padding:10px 34px 10px 0;text-align:left;font:400 15px/1.3 var(--font);letter-spacing:0;white-space:normal;overflow-wrap:anywhere}
+/* Each food is a tile with a plus on it, so it reads as something to tap. Once logged, the plus becomes how many. */
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.chips button{position:relative;min-height:70px;border:1px solid color-mix(in srgb,var(--fill) 16%,var(--chip));background:var(--chip);padding:11px 46px 11px 13px;text-align:left;font:400 15px/1.3 var(--font);letter-spacing:0;white-space:normal;overflow-wrap:anywhere;transition:transform .12s var(--ease),background .2s,border-color .2s}
+.chips button:active:not(:disabled){opacity:1;transform:scale(.97);background:color-mix(in srgb,var(--lit) 22%,var(--bg));border-color:var(--lit)}
 .chips button .muted{font-size:13px}
-.chips button.has{border-top-color:var(--fill);box-shadow:inset 0 1px 0 var(--fill)}
-.qn{position:absolute;top:50%;right:0;transform:translateY(-50%);min-width:26px;height:26px;padding:0 5px;border-radius:13px;background:var(--fill);color:var(--onfill);font:500 13px/26px var(--display);text-align:center;display:none;pointer-events:none}
-.chips button.has .qn{display:block}
+.chips button.has{border-color:var(--lit);background:color-mix(in srgb,var(--lit) 12%,var(--bg))}
+.qn,.addon{position:absolute;top:50%;right:11px;transform:translateY(-50%);min-width:28px;height:28px;border-radius:14px;background:var(--fill);color:var(--onfill);pointer-events:none}
+.qn{display:none;padding:0 6px;font:500 14px/28px var(--display);text-align:center}
+.addon{display:grid;place-items:center}.addon .ico{width:16px;height:16px;stroke-width:2}
+.chips button.has .qn{display:block}.chips button.has .addon{display:none}
 .qn.pop{animation:pop .4s var(--ease)}
 @keyframes pop{0%{transform:translateY(-50%) scale(.4)}100%{transform:translateY(-50%) scale(1)}}
-.foodcard .chips{margin-top:16px;border-bottom:1px solid var(--line)}
+.foodcard .chips{margin-top:16px}
 .fsum .muted{font-size:15px}
 .fsum .muted+.muted{font-size:13.5px}
 #flog>.row{margin:26px 0 4px}
@@ -268,6 +290,9 @@ button.snapx{position:absolute;top:-8px;right:-8px;width:26px;height:26px;min-he
 .wsel input:focus,.wsel select:focus{box-shadow:0 1px 0 var(--text)}
 .wstage .stagefig{top:max(-21vw,-109px);right:-27%;width:88%;max-width:460px}
 .wstage .stagefig::after{background:linear-gradient(to right,var(--bg) 14%,color-mix(in srgb,var(--bg) 60%,transparent) 46%,color-mix(in srgb,var(--bg) 26%,transparent) 64%,color-mix(in srgb,var(--bg) 7%,transparent) 80%,transparent 94%),linear-gradient(to bottom,transparent 21%,color-mix(in srgb,var(--bg) 14%,transparent) 27%,color-mix(in srgb,var(--bg) 72%,transparent) 38%,var(--bg) 49%)}
+.wstage .stagefig.legs{top:0;right:-16%;width:74%;max-width:380px}
+.wstage .stagefig.legs::after{background:linear-gradient(to right,var(--bg) 14%,color-mix(in srgb,var(--bg) 70%,transparent) 26%,color-mix(in srgb,var(--bg) 24%,transparent) 48%,transparent 66%),linear-gradient(to bottom,color-mix(in srgb,var(--bg) 62%,transparent),transparent 20%,transparent 46%,color-mix(in srgb,var(--bg) 76%,transparent) 74%,var(--bg) 92%)}
+.wstage .stagefig.whole{top:4px;right:-3%;width:52%;max-width:270px}
 .wstage .stagetxt{padding-top:26px;margin:0}
 .wstage .mlist{margin:24px 0 0;width:min(56%,230px)}
 .wstage .mlist li{border:none;padding:4px 0}
@@ -448,6 +473,8 @@ main.enter>*,main.enter .stage>:not(.stagefig){animation:rise .5s var(--ease) bo
 main.enter>.stage{animation:none}
 main.enter>:nth-child(2){--d:.06s}main.enter>:nth-child(3){--d:.12s}main.enter>:nth-child(n+4){--d:.18s}
 /* The muscles come up like stage lights. */
+main.enter .ring .arc{animation:ringin .9s var(--ease) both;animation-delay:calc(.15s + var(--el,0ms))}
+@keyframes ringin{from{stroke-dashoffset:282.7}}
 main.enter .stagefig svg,#auth .stagefig svg{animation:fade .9s ease-out both;animation-delay:var(--el,0ms)}
 main.enter .stage .lit{animation:light 1s ease-out both;animation-delay:calc(.25s + var(--el,0ms))}
 @keyframes rise{from{opacity:.001;transform:translateY(10px)}to{opacity:1;transform:none}}

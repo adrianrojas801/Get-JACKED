@@ -166,12 +166,12 @@ async def no_signal(browser, site):
     check(await ready(page), "The app's files are saved on the phone the first time it opens")
     site.down = True; await page.evaluate("sessionStorage.setItem('mockoffline', '1'); writeCopy()")
     await page.reload(); await until(page, "S.loaded")
-    check(await page.locator("#hero .gauge").count() == 3, "With no signal at all, the app opens with your data")
+    check(await page.locator("#hero .ring").count() == 3, "With no signal at all, the app opens with your data")
     font = await page.evaluate('document.fonts.load("300 20px Jost").then(f => f.length)')
     check(font == 1, "The heading font works offline")
     site.down = False; site.status = 503
     await page.reload(); await until(page, "S.loaded")
-    check(await page.locator("#hero .gauge").count() == 3, "When the site answers with an error, the saved copy opens instead")
+    check(await page.locator("#hero .ring").count() == 3, "When the site answers with an error, the saved copy opens instead")
     return page
 
 

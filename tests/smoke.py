@@ -341,7 +341,7 @@ async def with_history(browser, errors):
     page = await new_page(browser, errors, seed, buddy)
     await page.goto(URL); await idle(page, 300); await sign_in(page)
     app = (await page.inner_text("#app")).lower()
-    check(await page.locator("#hero .gauge").count() == 3 and await page.locator(".wkstrip .wd").count() == 7
+    check(await page.locator("#hero .ring").count() == 3 and await page.locator(".wkstrip .wd").count() == 7
           and "workouts this week" in app, "Today shows the day's three numbers and the week strip")
     check("week check-in" in app and "1 of 7 workouts" in app and "stalled: lat pulldown" in app,
           "Today opens with last week's check-in")
@@ -882,7 +882,7 @@ async def with_history(browser, errors):
           and "couldn’t save" not in (await page.inner_text("#app")).lower(), "With no signal, a change is kept on the phone without an error")
     await page.reload(); await idle(page, 900)
     check(not await page.evaluate("document.body.classList.contains('signedout')")
-          and await page.input_value("input[data-day=weight]") == "172.4" and await page.locator("#hero .gauge").count() == 3,
+          and await page.input_value("input[data-day=weight]") == "172.4" and await page.locator("#hero .ring").count() == 3,
           "The app reopens with no signal, showing your data and the unsent change")
     await page.evaluate("sessionStorage.removeItem('mockoffline'); window.dispatchEvent(new Event('online'))")
     await idle(page, 5500)
@@ -1088,6 +1088,24 @@ async def the_look(browser, errors):
     first = await chart.locator(".tip").text_content()
     await page.mouse.move(box["x"] + box["width"] * .8, box["y"] + box["height"] / 2)
     check("18" in first and first != await chart.locator(".tip").text_content(), "Moving along the chart reads out each day's weight")
+
+    # The large figure shows what's trained: legs on a leg day, the whole body on a mix, the torso otherwise.
+    frames = await page.evaluate("""(() => { const day = (...n) => { const t = document.createElement('div'); t.innerHTML = stageFig(musLevels(n.map(x => ({n: x, s: 3}))).lv);
+        const box = t.querySelector('svg').viewBox.baseVal; return [t.firstElementChild.classList[1], box.y > 60, t.querySelectorAll('.lit').length > 0] };
+      return [day('Smith squat', 'Leg extension', 'Standing calf raise machine'), day('Seated leg curl'), day('Smith bench press', 'Lat pulldown'), day('Smith squat', 'Smith bench press', 'Lat pulldown', 'Seated leg curl')] })()""")
+    check([f[0] for f in frames] == ["legs", "legs", "torso", "whole"] and [f[1] for f in frames] == [True, True, False, False] and all(f[2] for f in frames), f"A leg day shows the legs, not a blank back {frames}")
+
+    # Today's numbers: big rings right under the session, and logging a food moves them in place.
+    await page.evaluate("S.tab = 'today'; S.settings.presets = [{n: 'Eggs', c: 1350, p: 75, g: 'Meals'}]; delete S.days[today()]; render()")
+    arcs = lambda: page.eval_on_selector_all("#hero .arc", "a => a.map(x => +(1 - parseFloat(x.style.strokeDashoffset) / parseFloat(x.getAttribute('stroke-dasharray'))).toFixed(2))")
+    before = await arcs()
+    check(await page.evaluate("$('#app').children[1].id === 'hero' && $('#hero .ring').getBoundingClientRect().width > 90"), "The rings come right after the session, at a size you notice")
+    tile = page.locator(".foodcard .chips button", has_text="Eggs")
+    plus = await tile.locator(".addon").is_visible()
+    await tile.click(); await idle(page, 300)
+    check(before == [0, 0, 0] and await arcs() == [.5, .5, 0], f"Logging a food fills the rings {before} {await arcs()}")
+    check(plus and not await tile.locator(".addon").is_visible() and await tile.locator(".qn").inner_text() == "×1", "A food button has a plus, which becomes the count once it's logged")
+    await page.evaluate("S.settings.presets = undefined; S.tab = 'progress'; render()")
 
     # The muscle list is folded to what matters, with the rest one tap away.
     await page.evaluate("S.psec = 'lifts'; render()")

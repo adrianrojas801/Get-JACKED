@@ -91,12 +91,14 @@ function filterFoods(){
 }
 // Where each kind of food button gets its list. The click handler and refreshFood both read from here.
 const FOOD_SRC={preset:()=>presets(),recent:()=>recentFoods(S.dk),quick:()=>topFoods(S.dk),hist:()=>foodHits()};
-const chip=(act,i,p,d)=>{const q=pq(d,p);return `<button class="${q?'has':''}" data-act="${act}" data-i="${i}">${esc(p.n)}<br><span class="muted">${p.c} cal · ${p.p}g</span><span class="qn">×${q}</span></button>`};
+const chip=(act,i,p,d)=>{const q=pq(d,p);return `<button class="${q?'has':''}" data-act="${act}" data-i="${i}">${esc(p.n)}<br><span class="muted">${p.c} cal · ${p.p}g</span><span class="qn">×${q}</span><span class="addon" aria-hidden="true">${ico('plus')}</span></button>`};
 // After a food tap: update the totals, rings, log and button counts in place, without redrawing the screen.
 function refreshFood(d,changed){
   if(!$('.fsum')||!$('#flog')){render();return}
   app.querySelectorAll('.fsum').forEach(x=>{x.outerHTML=foodSum(d,T())});$('#flog').outerHTML=foodLog(d);
-  {const hr=$('#hero');if(hr)hr.outerHTML=hero(d,T())}
+  // The rings move from where they were to the new total.
+  {const hr=$('#hero');if(hr){const was=[...hr.querySelectorAll('.arc')].map(a=>a.style.strokeDashoffset);hr.outerHTML=hero(d,T());
+    $('#hero').querySelectorAll('.arc').forEach((a,i)=>{const to=a.style.strokeDashoffset;if(was[i]===to)return;a.style.strokeDashoffset=was[i];a.getBoundingClientRect();a.style.strokeDashoffset=to})}}
   if(changed){const li=[...$('#flog').querySelectorAll('li')].find(l=>l.dataset.fn===changed);if(li)li.classList.add('pop')}
   app.querySelectorAll('.chips button[data-i]').forEach(c=>{const src=FOOD_SRC[c.dataset.act],p=src&&src()[+c.dataset.i];if(!p)return;const q=pq(d,p);c.classList.toggle('has',q>0);const sp=c.querySelector('.qn');if(sp)sp.textContent='×'+q});
 }
@@ -145,7 +147,7 @@ function todayStage(k,prog,isToday){
     else{const mins=usualMinutes(prog,k);line=`${n} lift${n===1?'':'s'} · ${sets} sets${mins?` · about ${mins} min`:''}`}
   }
   const sk=streaks(),plan=plannedPerWeek(),wk=weekStats(weekStart(k)),[name,sub]=stageName(titleOn(k,prog));if(sub)line=`${esc(sub)}<br>${line}`;
-  return `<section class="stage night tstage"><div class="stagefig">${bodySVG(lv,'',{night:true,side:figSide(lv)})}</div>
+  return `<section class="stage night tstage">${stageFig(lv)}
     <div class="daynav"><button data-act="day" data-v="-1" aria-label="Previous day">${ico('prev')}</button><b>${isToday?'Today':nice(k)}</b>${isToday?'':`<button data-act="day" data-v="1" aria-label="Next day">${ico('next')}</button><button class="link" data-act="gotoday">Jump to today</button>`}</div>
     <div class="stagetxt"><h2>${esc(name)}</h2><div class="muted">${line}</div></div>
     ${weekStrip(k)}${rest?'':`<button class="primary big" data-act="startw">${w&&w.done?'See workout':wLive(w)&&trainedToday?'Continue workout':'Open workout'}</button>`}
@@ -161,10 +163,9 @@ function usualMinutes(prog,before){
 function viewToday(){
   const k=S.dk,d=dayDoc(k),t=T();
   const isToday=k===today();const prog=wpFor(k);
-  let h=todayStage(k,prog,isToday)+newPlanCard();
+  let h=todayStage(k,prog,isToday)+hero(d,t)+newPlanCard();
   if(isToday)h+=firstStepsCard();
   if(isToday&&checkinDue())h+=checkinCard(true);
-  h+=hero(d,t);
   const yd=S.days[addDays(k,-1)],yt=yd&&(yd.food||[]).length?foodTotals(yd):null;
   h+=`<div class="card foodcard"><div class="row between"><h2 style="margin:0">Food</h2><div class="row">${camButton()}<button class="small primary" data-act="foods">Add foods</button></div></div>
     <div style="margin-top:10px">${foodSum(d,t)}</div>
