@@ -8,10 +8,10 @@ URL = Site().url
 RESULTS = []
 
 
-def check(ok, name):
-    """Record one checklist item; stop that part of the test on the first failure."""
+def check(ok, name, got=None):
+    """Record one checklist item; stop that part of the test on the first failure (and print what it got, if given)."""
     RESULTS.append((bool(ok), name))
-    print(("PASS  " if ok else "FAIL  ") + name)
+    print(("PASS  " if ok else "FAIL  ") + name + (f"\n      {got}" if not ok and got is not None else ""))
     if not ok:
         raise AssertionError(name)
 
@@ -48,7 +48,7 @@ async def new_page(browser, errors, seed=None, board=None):
         if rows is not None:
             await ctx.add_init_script(f"if(!sessionStorage.getItem('{key}'))sessionStorage.setItem('{key}',{json.dumps(json.dumps(rows))})")
     page = await ctx.new_page(); page.set_default_timeout(10000)
-    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("pageerror", lambda e: errors.append(str(getattr(e, "stack", "") or e)))
     page.on("console", lambda m: "Content Security Policy" in m.text and errors.append(m.text))
     return page
 
@@ -740,8 +740,8 @@ async def with_history(browser, errors):
     await page.click("button[data-act=photodel]"); await idle(page, 400)
     check(still == 2 and len(await page.evaluate("window.__photos")) == 1, "Deleting a photo takes two taps")
     app = (await page.inner_text("#app")).lower()
-    check("measurements" in app and '+0.5"' in app and "chest and arm are growing" in app and "next measurement" in app,
-          "Body shows tape measurements, first against latest")
+    check("goal physique" in app and '40" +0.5"' in app and '14.25" +0.25"' in app and "next measurement" in app and "last 7 days" in app,
+          "Goal physique shows the tape, latest against first")
     await page.click("button[data-act=phase][data-i='0']"); await idle(page, 300)
     s = await settings(page)
     check(s["profile"]["goal"] == "cut" and s["cal"] == 1750 and s["pro"] == 170 and s["goal"] == 162 and s["phaseStart"] == ago(0),
@@ -795,7 +795,7 @@ async def with_history(browser, errors):
     check(await page.evaluate("JSON.stringify([musFor('Cable woodchop').p, musFor('Hip adduction machine').p, musFor('Upright row').p, musFor('Smith squat').s])")
           == '[["obliques"],["adductors"],["sdelt","traps"],["hams","adductors"]]', "The figure knows obliques, inner thighs and more exercises")
     await page.click("ul.mlist button[data-act=focus][data-k=lats]"); await idle(page, 300)
-    check((await settings(page)).get("focus") == ["lats"] and "lats under 10 sets. add a few in plan" in (await page.inner_text("#app")).lower(),
+    check((await settings(page)).get("focus") == ["lats"] and "lats under 10 sets. your plan has enough, so it’s the missed workouts" in (await page.inner_text("#app")).lower(),
           "Marking a focus muscle saves it and flags it when it's under 10 sets")
 
     # Suggestions never add or swap in a lift the program already has, counting close variants (single-arm, seated...).
@@ -1136,6 +1136,86 @@ async def the_look(browser, errors):
     await page.context.close()
 
 
+async def coaching(browser, errors):
+    """The way to the goal physique: missed workouts, what to fix first, tape goals, the road ahead, milestones."""
+    today = datetime.date.today()
+    ago = lambda n: (today - datetime.timedelta(days=n)).isoformat()
+    dow = lambda n: ((today - datetime.timedelta(days=n)).weekday() + 1) % 7   # 0 = Sunday
+    lifts = {"back": ["Lat pulldown", "Seated cable row"], "chest": ["Smith bench press", "Chest press machine"], "legs": ["Hack squat", "Leg curl"]}
+    # Today is a rest day. Chest was yesterday and got missed, as it was in 3 of the last 4 weeks.
+    sched = ["rest"] * 7
+    sched[dow(4)], sched[dow(2)], sched[dow(1)] = "legs", "back", "chest"
+    seed = {"settings/main": {"cal": 2750, "pro": 160, "goal": 175, "focus": ["chest"], "welcomed": True, "since": ago(70), "checkin": ago(dow(0)), "profile": {"goal": "bulk", "weight": 165}, "program": {
+                "days": {k: {"t": k.capitalize(), "ex": [{"n": n, "s": 5, "r": "8-12", "rest": 120} for n in v]} for k, v in lifts.items()},
+                "order": ["legs", "back", "chest"], "sched": sched}}}
+    for n in range(1, 57):
+        k = sched[dow(n)]
+        seed[f"days/{ago(n)}"] = {"date": ago(n), "food": [{"n": "Food", "c": 2750, "p": 160, "q": 1}], "weight": round(168 - n * 0.05, 1)}
+        if k != "rest" and not (k == "chest" and n < 28 and n != 15):
+            seed[f"workouts/{ago(n)}_{k}"] = {"date": ago(n), "prog": k, "title": k.capitalize(), "done": True, "updated": n, "ex": [
+                {"n": l, "s": 5, "r": "8-12", "rest": 120, "ti": i, "sets": [{"w": 100 if n > 28 else 105, "r": 10, "d": True}] * 5} for i, l in enumerate(lifts[k])]}
+    seed[f"days/{ago(30)}"].update({"arm": 14.5, "shoulders": 46, "waist": 32}); seed[f"days/{ago(3)}"].update({"arm": 15, "shoulders": 46.5, "waist": 32.25})
+    page = await new_page(browser, errors, seed)
+    await page.goto(URL); await idle(page, 300); await sign_in(page)
+    app = lambda: page.inner_text("#app")
+
+    card = await page.inner_text("#behind")
+    check("Make up Chest today?" in card and "sets for your focus muscles" in card, "A rest day after a missed workout offers to make it up")
+    await page.click("button[data-act=makeup]"); await idle(page, 300)
+    picked = await page.evaluate("wpFor(today())"), await page.locator("#behind").count(), "Chest" in await page.inner_text(".stage")
+    await page.click("#toast button"); await idle(page, 300)
+    check(picked == ("chest", 0, True) and await page.evaluate("wpFor(today())") == "rest", "Do it today puts that workout on Today, and Undo brings the rest day back")
+    await page.evaluate("LS.del(lsKey('wp')); render()")
+    await page.click("button[data-act=makeupx]"); await idle(page, 300)
+    check(await page.locator("#behind").count() == 0 and (await settings(page))["skipSug"]["makeup"] == ago(0), "Rest today puts the offer away for the day")
+
+    await page.click("nav button[data-tab=progress]"); await idle(page, 200)
+    await page.click("button[data-act=psec][data-v=body]"); await idle(page, 200)
+    body = await app()
+    check("What to fix first" in body and "Get your workouts in. Chest got done 1 of 4 times." in body and "9 of 12" in body, "Progress names the one thing to fix first, with the numbers behind it")
+    check("Goal physique" in body and "missed workouts" in body and "getting stronger" in body, "Each body part says how it's doing")
+    await page.click("button[data-act=flowon]"); await idle(page, 300)
+    on = (await settings(page)).get("flow")
+    await page.click("#toast button"); await idle(page, 300)
+    check(on == ago(0) and not (await settings(page)).get("flow"), "Carry missed workouts over turns on with one tap, and Undo turns it off")
+
+    await page.click("button[data-act=tapeset]"); await idle(page, 200)
+    filled = [await page.input_value(f"#tg_{f}") for f in ("chest", "shoulders", "arm", "waist")]
+    check(filled == ["", "48", "15.5", "33.25"], "Tape goals start with a suggestion for what's been measured", filled)
+    await page.fill("#tg_arm", "16"); await page.click("button[data-act=tapesave]"); await idle(page, 300)
+    body = await app()
+    check((await settings(page))["tape"] == {"shoulders": 48, "arm": 16, "waist": 33.25} and 'goal 16"' in body and 'under 33.25"' in body and "At your goals: 1.44" in body,
+          "Saved tape goals show how far there is to go")
+    await page.click("button[data-act=tapeall]"); await idle(page, 200)
+    check(await page.locator("#goalcard table tr").count() == 3, "All measurements opens the list")
+
+    await page.click("button[data-act=psec][data-v=lifts]"); await idle(page, 200)
+    mile = await page.inner_text(".mile")
+    check("Next milestone" in mile and "% there" in mile, "A lift shows its next milestone")
+    summary = await page.evaluate("summaryText()")
+    check("Workouts done of planned, last 4 weeks: " in summary and "Chest 1/4" in summary and "fix first: Get your workouts in" in summary and 'goal 16"' in summary,
+          "The copied summary has the same picture")
+
+    await page.click("nav button[data-tab=plan]"); await idle(page, 200)
+    check(await page.locator(".road li").count() == 3 and "Lean bulk to 175 lbs" in await page.inner_text(".road") and "Chest got done 1 of the last 4 times" in await app(),
+          "Plan shows the phases ahead and suggests carrying missed workouts over")
+    await page.check("input[data-flow]"); await idle(page, 300)
+    check((await settings(page)).get("flow") == ago(0) and "Next in line: Chest" in await app(), "The switch under the weekly split turns carry-over on and says what's next")
+    await page.click("nav button[data-tab=workout]"); await idle(page, 200)
+    check("(" not in await page.inner_text("#wprog"), "With carry-over on, sessions aren't tied to weekdays in the picker")
+    await page.evaluate(f"S.workouts = Object.fromEntries(Object.entries(S.workouts).filter(([k]) => k < '{ago(1)}')); render()")
+    check(await page.evaluate("lineOn(today()).slice(0, 4)") == ["chest", "legs", "back", "chest"], "The missed one is first in line, then the week carries on in order")
+
+    # Reminders: the food check only shows once the database has it.
+    await page.evaluate("Object.defineProperty(window, 'PushManager', {configurable: true, value: function () {}}); Object.defineProperty(window, 'Notification', {configurable: true, value: {permission: 'granted'}}); Object.defineProperty(navigator, 'serviceWorker', {configurable: true, value: {ready: new Promise(() => {})}}); CFG.vapidPublicKey = 'x'")
+    row = {"morning": 8, "evening": 18, "notify_weigh": True, "notify_train": True, "notify_rest": True}
+    shown = []
+    for extra in ({}, {"night": 20, "notify_food": True}):
+        shown.append(await page.evaluate("r => { S.push = Object.assign({on: true, endpoint: 'https://push.example.com/abcdefghij'}, pushPick(r)); S.tab = 'account'; render(); return document.querySelectorAll('input[data-pushn=notify_food]').length + ',' + document.querySelectorAll('select[data-push=night]').length }", {**row, **extra}))
+    check(shown == ["0,0", "1,1"], "The food check has its own switch and time, and stays hidden until the server has it", shown)
+    await page.context.close()
+
+
 async def main():
     errors, failed = [], []
 
@@ -1150,7 +1230,7 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         # Each part has its own browser profile, so they run at the same time. Name parts on the command line to run just those.
-        parts = [new_person, older_account, with_history, ordinary_days, looking_back, the_look]
+        parts = [new_person, older_account, with_history, ordinary_days, looking_back, coaching, the_look]
         await asyncio.gather(*(run(part) for part in parts if not sys.argv[1:] or part.__name__ in sys.argv[1:]))
         await browser.close()
     write_summary(errors)

@@ -3,34 +3,59 @@
 // Loaded by index.html in a fixed order (see the <script> tags there). All files share one global scope.
 
 // ---------- today's targets (double progression) ----------
-// How much to add when it's time to go up: the exercise's own "jump" if set in the program,
-// otherwise 10 lbs on the Smith (a 5 on each side) and 5 lbs on everything else.
-const jumpFor=ex=>num(ex.inc)>0?num(ex.inc):(/smith/i.test(ex.n)?10:5);
+// How much to add when it's time to go up: the exercise's own "jump" if set in the program, otherwise 10 lbs on the Smith
+// (a 5 on each side) and 5 lbs on everything else. Pass the weight you're at (`at`): when that jump is over 10% of it and
+// you've logged this lift in smaller steps before (a cable with add-on weights), the smaller step is used instead.
+const JUMP_BIG=0.1;
+function jumpFor(ex,at){
+  if(num(ex.inc)>0)return num(ex.inc);
+  const usual=/smith/i.test(ex.n)?10:5;
+  return at>0&&usual>at*JUMP_BIG?Math.min(usual,smallStep(ex.n)||usual):usual;
+}
+// The smallest step between weights you've used on a lift, or null. Gaps under 2 lbs are the same pin on another machine
+// (12.5 and 12), so they don't count, and a step is rounded to the nearest 2.5, the smallest add-on weight.
+function smallStep(name){
+  const ws=[...new Set(sessionsOf(name).flatMap(s=>s.ex.flatMap(setsDone)).map(s=>num(s.w)||0).filter(w=>w>0))].sort((a,b)=>a-b);
+  let m=null;for(let i=1;i<ws.length;i++){const g=ws[i]-ws[i-1];if(g>=2&&(m==null||g<m))m=g}
+  return m==null?null:Math.max(2.5,Math.round(m/2.5)*2.5);
+}
 const repRange=ex=>{const m=String(ex.r||'').match(/(\d+)\D+(\d+)/);return m?[+m[1],+m[2]]:[8,12]};
 // The planned sets of the last session: extra sets after them (a drop set, a burnout) don't decide whether you go up.
 const planned=(last,ex)=>last.sets.slice(0,Math.max(1,num(ex.s)||last.sets.length));
 // After a stall: about 10% lighter, in whole jumps so the weight exists (a plate a side on the Smith, a pin on a stack).
 // null when the smallest jump would take off more than 20% (a light cable or dumbbell move): then the weight stays.
-function backoffW(top,ex){const j=jumpFor(ex),w=top-Math.max(1,Math.round(top*0.1/j))*j;return w>0&&w>=top*0.8?w:null}
+function backoffW(top,ex){const j=jumpFor(ex,top),w=top-Math.max(1,Math.round(top*0.1/j))*j;return w>0&&w>=top*0.8?w:null}
 // The back-off applies once, while you're still at the weight you got stuck on. After it, progress counts from the
 // lighter weight (stallOf starts over), so targets build back up instead of dropping 10% again every session.
 const backoffFor=(last,ex,stall)=>{if(!last||!stall)return null;const top=Math.max(...last.sets.map(s=>num(s.w)||0));return top>0&&top>=stall.w*0.95?backoffW(top,ex):null};
 // What to aim for today, one {w,r} per set, or null with no history.
-//  - hit the top of the range on every planned set last time: add the jump and start again at the bottom of the range
-//    (a bodyweight lift adds its first weight: {add:true} means pounds on top of bodyweight)
+//  - hit the top of the range on every planned set last time: every set adds the jump and starts at the bottom of the
+//    range (a bodyweight lift adds its first weight: {add:true} means pounds on top of bodyweight)
+//  - some sets have been at the top two sessions in a row while the others lag: those sets go up on their own and the
+//    rest repeat last time (readySets). Waiting for the last, most tired set would hold the whole lift back
 //  - stalled: about 10% off (backoffFor), top of the range
 //  - otherwise: same weight, one more rep on the first set that isn't at the top yet
 function targetFor(last,ex,stall){
   if(!last)return null;
   const [lo,hi]=repRange(ex),n=ex.sets?ex.sets.length:ex.s;
   const base=Array.from({length:n},(_,j)=>last.sets[Math.min(j,last.sets.length-1)]);
-  const top=Math.max(...last.sets.map(s=>num(s.w)||0)),plan=planned(last,ex);
-  const all=plan.length>=ex.s&&plan.every(s=>num(s.r)>=hi);
-  if(all)return base.map(()=>top>0?{w:top+jumpFor(ex),r:lo}:{w:jumpFor(ex),r:lo,add:true});
+  const top=Math.max(...last.sets.map(s=>num(s.w)||0)),up=s=>{const w=num(s.w)||0;return w>0||top>0?{w:w+jumpFor(ex,w||top),r:lo}:{w:jumpFor(ex),r:lo,add:true}};
+  if(allTop(last,ex))return base.map(up);
+  const ready=readySets(last,ex);
+  if(ready.length)return base.map((s,j)=>ready.includes(j)?up(s):{w:num(s.w)||0,r:num(s.r)});
   const bo=backoffFor(last,ex,stall);
   if(bo!=null)return base.map(()=>({w:bo,r:hi}));
   let bumped=false;
   return base.map(s=>{let r=num(s.r);if(!bumped&&r<hi){r++;bumped=true}return {w:num(s.w)||0,r}});
+}
+const allTop=(last,ex)=>{const hi=repRange(ex)[1],plan=planned(last,ex);return plan.length>=ex.s&&plan.every(s=>num(s.r)>=hi)};
+// The first planned sets, up to the first one that isn't there yet, that were at the top of the range last time and the
+// time before at the same weight. `last.prev` is the session before (lastFor). Two sessions, so one good day doesn't
+// decide it. Only the first sets: they're done fresh, and going up in weight after a lighter set makes little sense.
+function readySets(last,ex){
+  const hi=repRange(ex)[1],was=last&&last.prev;if(!was)return [];
+  const at=planned(last,ex).map((s,j)=>{const p=was[j];return !!p&&num(s.r)>=hi&&num(p.r)>=hi&&(num(s.w)||0)===(num(p.w)||0)}),n=at.indexOf(false);
+  return at.slice(0,n<0?at.length:n).map((_,j)=>j);
 }
 // ---------- plates ----------
 // Smith lifts are logged as the total: plates on both sides + the 25 lb bar. Hack squat is logged as plates only.
@@ -51,15 +76,19 @@ function platesText(ex,w){
 const bwLift=n=>/\b(dips?|pull-?ups?|chin-?ups?|push-?ups?)\b/i.test(String(n||''));
 const wText=(x,n)=>x.add||(x.w>0&&bwLift(n))?`BW+${x.w}`:(x.w||'BW');
 const targetText=(t,n)=>{const same=t.every(x=>x.w===t[0].w);return same?`${wText(t[0],n)} × ${t.map(x=>x.r).join(', ')}`:t.map(x=>`${wText(x,n)}×${x.r}`).join(' · ')};
+// "set 1", "sets 1 and 2"
+const setNames=js=>(js.length>1?'sets ':'set ')+andList(js.map(j=>String(j+1)));
+const stallWhy=st=>st.down?`Down 2 sessions in a row since ${short(st.since)}`:`No progress since ${short(st.since)}`;
 // The short reason next to today's target: "+1 rep", "+10 lbs", or a back-off after a stall. First time: what to pick.
 // The target line already shows the numbers, so this stays a few words.
 function hint(last,ex,stall){
   if(!last)return `First time: a weight you can do for ${repRange(ex)[0]} reps with 1–2 left.`;
-  const hi=repRange(ex)[1],top=Math.max(...last.sets.map(s=>num(s.w)||0)),plan=planned(last,ex);
-  const all=plan.length>=ex.s&&plan.every(s=>num(s.r)>=hi);
-  if(all)return top>0?`<span class="good">+${jumpFor(ex)} lbs</span>`:`<span class="good">Top of the range: add ${jumpFor(ex)} lbs</span>`;
-  if(stall){if(backoffFor(last,ex,stall)!=null)return `<span class="warn">No progress since ${short(stall.since)}: about 10% lighter, then build back up.</span>`;
-    if(top>=stall.w*0.95)return `<span class="warn">No progress since ${short(stall.since)}: beat one set by a rep, or swap it.</span>`}
+  const top=Math.max(...last.sets.map(s=>num(s.w)||0)),j=jumpFor(ex,top);
+  if(allTop(last,ex))return top>0?`<span class="good">+${j} lbs</span>`:`<span class="good">Top of the range: add ${j} lbs</span>`;
+  const ready=readySets(last,ex);
+  if(ready.length)return `<span class="good">+${jumpFor(ex,num(last.sets[ready[0]].w)||0)} lbs on ${setNames(ready)}</span>`;
+  if(stall){if(backoffFor(last,ex,stall)!=null)return `<span class="warn">${stallWhy(stall)}: about 10% lighter, then build back up.</span>`;
+    if(top>=stall.w*0.95)return `<span class="warn">${stallWhy(stall)}: beat one set by a rep, or swap it.</span>`}
   return '+1 rep';
 }
 // What a stalled lift should do next, for Progress: {w} to drop to, {rep:true} to beat one set by a rep, or null when
@@ -98,29 +127,37 @@ function liftSessions(name,upTo,excludeId){
     if(id===excludeId||(upTo&&w.date>upTo))continue;
     const sets=ex.flatMap(setsDone);if(!sets.length)continue;
     const W=Math.max(...sets.map(s=>num(s.w)||0)),reps=sets.filter(s=>(num(s.w)||0)===W).map(s=>num(s.r));
-    out.push({id,date:w.date,W,reps,v:Math.max(...sets.map(s=>num(s.w)>0?e1rm(num(s.w),num(s.r)):num(s.r))),skip:isOff(w)||tiredIn(w,name)});
+    out.push({id,date:w.date,W,reps,all:sets.map(s=>[num(s.w)||0,num(s.r)]),v:Math.max(...sets.map(s=>num(s.w)>0?e1rm(num(s.w),num(s.r)):num(s.r))),skip:isOff(w)||tiredIn(w,name)});
   }
   return out;
 }
 // Progress, the double-progression way (adding reps and adding weight both count): a session moves the lift forward
-// when it uses more weight than the last session that moved it, or the same weight for more total reps over the same
+// when it uses more weight than the last session that moved it, or the same weights for more total reps over the same
 // number of sets, or sets a new best estimated 1-rep max. A session about 8%+ lighter is a deliberate back-off and the
-// count starts over from it. A stall is 3+ sessions over 2+ weeks without progress. Off days and sessions tired from
-// earlier work are left out. Returns {n, since (the last session that moved it), w (its weight), best} or null.
+// count starts over from it. A stall is 3+ sessions over 2+ weeks without progress. Going backwards doesn't need the third
+// session: the last 2 both 15%+ under that session's reps at the same weight is a stall too (down: true). Off days and
+// sessions tired from earlier work are left out. Returns {n, since (the last session that moved it), w (its weight), best, down} or null.
+const DOWN=0.85;
 function stallOf(name,upTo,excludeId){
   const ss=liftSessions(name,upTo,excludeId).filter(x=>!x.skip);if(!ss.length)return null;
-  const sum=(r,k)=>r.slice(0,k).reduce((a,b)=>a+b,0);
+  const sum=(r,k)=>r.slice(0,k).reduce((a,b)=>a+b,0),reps=x=>x.all.map(s=>s[1]);
   let ref=ss[0],best=ss[0],after=[];
   for(const s of ss.slice(1)){
-    const k=Math.min(s.reps.length,ref.reps.length),record=s.v>best.v+0.01;if(s.v>best.v)best=s;
-    if(record||s.W>ref.W||(s.W===ref.W&&sum(s.reps,k)>sum(ref.reps,k))||(ref.W>0&&s.W<=ref.W*0.92)){ref=s;after=[]}
+    const k=Math.min(s.reps.length,ref.reps.length),n=Math.min(s.all.length,ref.all.length),record=s.v>best.v+0.01;if(s.v>best.v)best=s;
+    // Sets can carry different weights (one set went up on its own), so reps are compared set by set when the weights match.
+    const same=s.all.slice(0,n).every((x,j)=>x[0]===ref.all[j][0]);
+    if(record||s.W>ref.W||(s.W===ref.W&&sum(s.reps,k)>sum(ref.reps,k))||(same&&sum(reps(s),n)>sum(reps(ref),n))||(ref.W>0&&s.W<=ref.W*0.92)){ref=s;after=[]}
     else after.push(s);
   }
-  if(after.length<3||daysBetween(ref.date,after[after.length-1].date)<14)return null;
-  // Every planned set at the top of the range last time means the next step is more weight, not a stall.
-  const pe=progEx(name),last=ss[ss.length-1];
-  if(pe){const hi=repRange(pe)[1],k=Math.max(1,num(pe.s)||3);if(last.reps.length>=k&&last.reps.slice(0,k).every(r=>r>=hi))return null}
-  return {n:after.length,since:ref.date,w:ref.W,best:best.date};
+  const last=ss[ss.length-1],two=after.slice(-2),low=x=>{const n=Math.min(x.all.length,ref.all.length);return n>1&&x.W===ref.W&&sum(reps(x),n)<=sum(reps(ref),n)*DOWN};
+  const down=two.length===2&&ref.W>0&&two.every(low)&&daysBetween(ref.date,last.date)>=7;
+  const flat=after.length>=3&&daysBetween(ref.date,last.date)>=14;if(!down&&!flat)return null;
+  // Every planned set at the top of the range last time, or a set ready to go up on its own, means the next step is more
+  // weight, not a stall.
+  const pe=progEx(name);
+  if(pe){const hi=repRange(pe)[1],k=Math.max(1,num(pe.s)||3);if(last.reps.length>=k&&last.reps.slice(0,k).every(r=>r>=hi))return null;
+    if(readySets(lastFor(name,upTo||today(),excludeId),pe).length)return null}
+  return Object.assign({n:after.length,since:ref.date,w:ref.W,best:best.date},flat?{}:{down:true});
 }
 // One entry per lift (names that differ only in capitals or spaces count once), spelled as most recently logged.
 const liftNames=()=>workoutIndex().names;

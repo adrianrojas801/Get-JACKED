@@ -19,15 +19,21 @@ function recentFoods(k){
     if(out.length<8&&!ps.some(p=>sameFood(f,p))&&!out.some(o=>sameFood(f,o)))out.push({n:f.n,c:f.c,p:f.p});
   return out;
 }
-// One quick-add food that closes the most of the protein gap without blowing the calories left.
-function proteinIdea(d,t){
-  const tot=foodTotals(d),gap=t.pro-tot.p,left=t.cal-tot.c;if(gap<15)return '';
+// One quick-add food that closes the most of the protein gap without blowing the calories left. On a bulk, once protein
+// is there but calories aren't, the one that fills most of what's left.
+function foodIdea(d,t){
+  const tot=foodTotals(d),gap=t.pro-tot.p,left=t.cal-tot.c;
+  if(gap<15){
+    if(goalOf()!=='bulk'||left<250)return '';
+    const p=presets().filter(p=>p.c>=150&&p.c<=left+100).sort((a,b)=>b.c-a.c)[0];
+    return p?`<div class="muted" style="margin-top:4px">You still need the calories to grow. Try ${esc(p.n)}: ${fmt(p.c)} cal.</div>`:'';
+  }
   const fits=presets().filter(p=>p.p>=8&&p.c<=Math.max(left,0)+200);if(!fits.length)return '';
   const pick=fits.sort((a,b)=>Math.min(b.p,gap)-Math.min(a.p,gap)||a.c-b.c)[0];
   return `<div class="muted" style="margin-top:4px">Try ${esc(pick.n)}: +${fmt(Math.min(pick.p,gap))} g for ${fmt(pick.c)} cal.</div>`;
 }
 function pq(d,p){return ((d.food||[]).find(f=>sameFood(f,p))||{}).q||0}
-function foodSum(d,t){const tot=foodTotals(d);return `<div class="fsum"><div class="muted">${tot.p>=t.pro?'<span class="good">Protein hit ✓</span>':`${fmt(t.pro-tot.p)} g protein to go`} · ${tot.c>=t.cal?'calories hit':fmt(t.cal-tot.c)+' cal left'}</div>${S.dk===today()?proteinIdea(d,t):''}</div>`}
+function foodSum(d,t){const tot=foodTotals(d);return `<div class="fsum"><div class="muted">${tot.p>=t.pro?'<span class="good">Protein hit ✓</span>':`${fmt(t.pro-tot.p)} g protein to go`} · ${tot.c>=t.cal?'calories hit':fmt(t.cal-tot.c)+' cal left'}</div>${S.dk===today()?foodIdea(d,t):''}</div>`}
 // The log shows the 3 most recent foods; Show all opens the rest (per day, for this visit). Short logs show in full.
 const LOG_SHOW=3;
 function foodLog(d){
@@ -161,7 +167,7 @@ function viewToday(){
   const k=S.dk,d=dayDoc(k),t=T();
   const isToday=k===today();const prog=wpFor(k);
   let h=todayStage(k,prog,isToday)+hero(d,t)+newPlanCard();
-  if(isToday)h+=firstStepsCard();
+  if(isToday)h+=behindCard()+firstStepsCard();
   if(isToday&&checkinDue())h+=checkinCard(true);
   const yd=S.days[addDays(k,-1)],yt=yd&&(yd.food||[]).length?foodTotals(yd):null;
   h+=`<div class="card foodcard"><div class="row between"><h2 style="margin:0">Food</h2><div class="row">${camButton()}<button class="small primary" data-act="foods">Add foods</button></div></div>

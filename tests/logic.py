@@ -1,7 +1,7 @@
 """Coaching logic scenarios: targets, stalls, back-offs and other rules, checked against made-up training histories.
 Each scenario builds a history in the page and calls the app's own functions, so the rules in docs/EVIDENCE.md are
 tested the way the app applies them. Runs against tests/mock-supabase.js, like smoke.py."""
-import asyncio, json, os, sys
+import asyncio, json, os, pathlib, sys
 from playwright.async_api import async_playwright
 from webapp import Site
 
@@ -30,9 +30,9 @@ window.set_weights=(rate,days=28,base=165,spike=0)=>{S.days={};let x=7;const rnd
 """
 
 
-def check(ok, name):
+def check(ok, name, got=None):
     RESULTS.append((bool(ok), name))
-    print(("PASS  " if ok else "FAIL  ") + name)
+    print(("PASS  " if ok else "FAIL  ") + name + (f"\n      {got}" if not ok and got is not None else ""))
     if not ok:
         raise AssertionError(name)
 
@@ -42,6 +42,119 @@ def write_summary():
     if path:
         with open(path, "a") as f:
             f.write("\n".join(["### Coaching logic", ""] + [f"- {'✅' if ok else '❌'} {n}" for ok, n in RESULTS]) + "\n")
+
+
+WEEK_PROGRAM = {"days": {
+    "push": {"t": "Push", "ex": [{"n": "Smith bench press", "s": 6, "r": "6-10", "rest": 150}, {"n": "Cable lateral raise", "s": 4, "r": "12-20", "rest": 90}, {"n": "Triceps pushdown", "s": 3, "r": "10-15", "rest": 90}]},
+    "pull": {"t": "Pull", "ex": [{"n": "Lat pulldown", "s": 4, "r": "8-12", "rest": 120}, {"n": "Seated cable row", "s": 4, "r": "8-12", "rest": 120}]},
+    "legs": {"t": "Legs", "ex": [{"n": "Hack squat", "s": 5, "r": "8-12", "rest": 150}, {"n": "Leg curl", "s": 4, "r": "10-15", "rest": 90}, {"n": "Smith RDL", "s": 4, "r": "8-12", "rest": 150}]},
+    "upper": {"t": "Chest + back", "ex": [{"n": "Chest press machine", "s": 5, "r": "8-12", "rest": 120}, {"n": "Lat pulldown", "s": 3, "r": "8-12", "rest": 120}]},
+    "arms": {"t": "Arms + shoulders", "ex": [{"n": "Cable lateral raise", "s": 6, "r": "12-20", "rest": 90}, {"n": "Incline DB curl", "s": 6, "r": "8-12", "rest": 90}, {"n": "Triceps pushdown", "s": 6, "r": "10-15", "rest": 90}]}},
+    "order": ["push", "pull", "legs", "upper", "arms"]}
+
+# did([[date, key], ...]) logs those workouts at the program's sets (10 reps at 100 lbs, or `w` lbs), and
+# weeks(n, skip) does the whole plan for the n weeks before today, leaving out what skip(key, weeksAgo) says.
+WEEK_HELPERS = """
+window.did=(rows,clear=true)=>{if(clear)S.workouts={};for(const [d,k,ok=true,w=100] of rows)S.workouts[d+'_'+k]={date:d,prog:k,title:k,done:true,updated:1,
+  ex:((PROG().days[k]||{}).ex||[{n:'Old lift',s:3,r:'8-12',rest:90}]).map(e=>({...e,sets:Array.from({length:e.s},()=>({w,r:ok?10:'',d:ok}))}))}};
+window.weeks=(n,skip=()=>false,lift=()=>100)=>{S.workouts={};for(let i=n*7;i>=1;i--){const d=addDays(today(),-i),k=weekdayOn(d),w=Math.floor((i-1)/7);if(k!=='rest'&&!skip(k,w))did([[d,k,true,lift(w,k)]],false)}};
+window.food=(c,p,n=28)=>{for(let i=1;i<=n;i++){const k=addDays(today(),-i);S.days[k]=Object.assign({date:k},S.days[k],{food:[{n:'x',c,p,q:1}]})}};
+window.scale=(rate,n=28,base=165)=>{for(let i=n;i>=1;i--){const k=addDays(today(),-i);S.days[k]=Object.assign({date:k,food:[]},S.days[k],{weight:+(base+rate*(n-i)/7+[0.6,-0.5,0.2,-0.7,0.4,0,-0.1][i%7]).toFixed(1)})}};
+window.text=h=>{const d=document.createElement('div');d.innerHTML=h;return d.textContent.replace(/\\s+/g,' ')};
+0;
+"""
+
+
+async def flow_and_physique(browser, cases, errors):
+    ctx = await browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+    await ctx.clock.set_fixed_time("2026-11-18T09:00:00")
+    seed = {"settings/main": {"cal": 2750, "pro": 160, "goal": 175, "since": "2026-08-01", "profile": {"goal": "bulk", "weight": 165}, "focus": ["chest", "sdelt", "biceps"],
+                              "program": {**WEEK_PROGRAM, "sched": cases["sched"]}}}
+    await ctx.add_init_script(f"if(!sessionStorage.getItem('mockdocs'))sessionStorage.setItem('mockdocs',{json.dumps(json.dumps(seed))})")
+    page = await ctx.new_page()
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    await page.goto(URL)
+    await page.fill("#lem", "test@example.com"); await page.fill("#lpw", "pw12345678"); await page.click("#lbtn")
+    await page.wait_for_function("() => S.loaded && typeof goalCard === 'function'", timeout=10000)
+    await page.evaluate(WEEK_HELPERS)
+    base = "S.days={};S.workouts={};S.settings=clone(window.__base);S.wp=null;LS.del(lsKey('wp'));"
+    await page.evaluate("window.__base=clone(S.settings);0")
+    run = lambda js: page.evaluate("(()=>{" + base + js + "})()")
+
+    got = await page.evaluate("cs=>cs.map(c=>lineUp(c.week,c.done,c.start))", cases["line"])
+    bad = [c["name"] for c, q in zip(cases["line"], got) if q != c["q"]]
+    check(not bad, f"Next in line: right on {len(cases['line'])} cases the database is also held to" + "".join(f" [{b}]" for b in bad))
+    bad = []
+    for c in cases["day"]:
+        await page.clock.set_fixed_time(c["today"] + "T09:00:00")
+        if await run(f"if({json.dumps(c['flow'])})S.settings.flow={json.dumps(c['flow'])};did({json.dumps(c['done'])});return schedOn(today())") != c["plan"]:
+            bad.append(c["name"])
+    check(not bad, f"Today's session: right on {len(cases['day'])} cases the database is also held to" + "".join(f" [{b}]" for b in bad))
+    await page.clock.set_fixed_time("2026-11-18T09:00:00")
+
+    r = await run("weeks(2,(k,w)=>w===0&&k==='pull');const off=[0,1,2,3,4].map(i=>schedOn(addDays(today(),i)));S.settings.flow=today();return [off,[0,1,2,3,4,5].map(i=>schedOn(addDays(today(),i)))]")
+    check(r == [["legs", "upper", "arms", "rest", "push"], ["pull", "legs", "upper", "rest", "arms", "push"]],
+          "With carry-over on, a missed session is next and the days ahead follow in order; without it the split stays as it is")
+
+    r = await run("did([[today(),'legs']]);const off=text(flowRow());S.settings.flow=today();return [off,text(flowRow()),schedOn(addDays(today(),1))]")
+    check("Next in line" not in r[0] and "Next in line: Chest + back, Arms + shoulders and Push" in r[1] and r[2] == "upper",
+          "After today's workout, next in line is tomorrow's, and the switch works with carry-over off too", r)
+
+    # Wednesday, Monday's pull missed: offer carry-over. A rest day: offer to make it up. A week off: nothing.
+    r = await run("""weeks(4,(k,w)=>w===0&&k==='pull');const wed=text(behindCard());S.settings.skipSug={flow:weekStart(today())};const no=behindCard();
+        weeks(4,(k,w)=>w===0);const gone=behindCard();weeks(4);return [wed,no,gone,behindCard()]""")
+    check("Pull was missed" in r[0] and "Today becomes Pull" in r[0] and r[1:] == ["", "", ""], "Right after a miss it offers carry-over, and says nothing after a full week, a whole week off or Not now")
+    await page.clock.set_fixed_time("2026-11-17T09:00:00")
+    r = await run("""weeks(4,(k,w)=>w===0&&k==='arms');const rest=text(behindCard());S.settings.flow='2026-11-01';const flow=text(behindCard());
+        weeks(4,(k,w)=>w===0&&(k==='legs'||k==='arms'));delete S.settings.flow;return [rest,flow,missedLately()]""")
+    check("Make up Arms + shoulders today?" in r[0] and "sets for your focus muscles" in r[0] and "next in line" in r[1] and r[2] == ["arms", "legs"],
+          "On a rest day it offers a missed session, the one with the most focus-muscle work first")
+    await page.clock.set_fixed_time("2026-11-18T09:00:00")
+    r = await run("weeks(4,(k,w)=>k==='arms'&&w!==2);const a=flowIdea();weeks(4,(k,w)=>k==='arms'&&w===2);const b=flowIdea();weeks(4,(k,w)=>k==='arms'&&w!==2);S.settings.flow=today();return [a&&a.why,b,flowIdea()]")
+    check("got done 1 of the last 4 times" in r[0] and r[1:] == [None, None], "A session that keeps getting missed suggests carry-over; one miss, or having it on already, doesn't")
+
+    fix = "const t=fixFirst(levers());return t&&[t.k,text(t.fix)]"
+    check(await run("weeks(4);food(2750,160);scale(0.4);" + fix) is None, "Everything on plan: nothing to fix")
+    r = await run("weeks(4,k=>k==='arms');food(2650,155);scale(0.4);" + fix)
+    check(r[0] == "train" and "Arms + shoulders got done 0 of 4 times" in r[1], "Fix first: missed workouts, naming the one missed most")
+    r = await run("weeks(4);food(2300,130);scale(-0.4);" + fix)
+    check(r[0] == "cal" and "Eat about 450 more a day" in r[1], "Fix first: calories, when eating well under target and not gaining")
+    r = await run("weeks(4);food(2300,160);scale(0.4);" + fix)
+    check(r is None, "Eating under target isn't a problem while the weight is going up as planned")
+    r = await run("weeks(4);food(2750,90);scale(0.4);" + fix)
+    check(r[0] == "pro" and "70 g more protein" in r[1], "Fix first: protein, when it's under about 0.7 g per lb")
+    r = await run("weeks(4);food(2750,160);scale(0.4);for(let i=1;i<=14;i++)S.days[D7(i)].sleep=5.5;".replace("D7(i)", "addDays(today(),-i)") + fix)
+    check(r[0] == "sleep" and "earlier" in r[1], "Fix first: sleep, when training and food are on plan")
+    r = await run("S.settings.since=addDays(today(),-7);weeks(1);food(1500,60,7);return levers()")
+    check(r == [], "It waits for 2 weeks of logs before judging anything")
+
+    r = await run("weeks(8,(k,w)=>k==='legs'&&w<4,(w,k)=>k==='push'||k==='upper'?100+(8-w)*2:100);return Object.fromEntries(areas().map(a=>[a.k,[a.say,a.focus,a.gain]]))")
+    check(r["chest"][0] == "getting stronger" and r["chest"][2] > 3 and r["back"][0] in ("holding", "getting stronger") and r["legs"][0] == "missed workouts" and r["chest"][1] and not r["legs"][1],
+          "Body parts: stronger lifts, held lifts and missed sessions each read as what they are")
+    r = await run("""food(2750,160);scale(0.4);weeks(8,(k,w)=>w<=1&&k==='push');const a=[text(musclesCard(today())),text(checkinCard(true))];S.settings.focus=['abs'];return [...a,text(musclesCard(today())),text(checkinCard(true))]""")
+    check("Your plan has enough" in r[0] and "from missed workouts" in r[1] and "in Plan" not in r[1].split("This week")[1].split("suggested")[0]
+          and "Add a few in Plan" in r[2] and "Add a few sets for abs in Plan" in r[3],
+          "Under 10 sets for a focus muscle: it says whether that's the plan or missed workouts", r)
+    r = await run("weeks(8);S.settings.focus=['abs'];const a=areas()[0];return [a.k,a.say]")
+    check(r == ["abs", "needs more sets in the plan"], "A focus muscle the plan barely trains says the plan is what to change")
+
+    tape = "const m=(n,o)=>{const k=addDays(today(),-n);S.days[k]=Object.assign({date:k,food:[]},S.days[k],o)};m(60,{arm:14.5,waist:32});m(3,{arm:15,waist:32.5});"
+    r = await run(tape + "S.settings.tape={arm:15.5,waist:33};const a=text(tapeRows());S.settings.tape={arm:15,waist:32};return [a,text(tapeRows()),[tapeIdea('arm',15),tapeIdea('waist',32.5),tapeIdea('chest',40)]]")
+    check('goal 15.5"' in r[0] and 'under 33"' in r[0] and '15" ✓' in r[1] and 'over 32"' in r[1], "Tape goals: how far the arms have to go, and the waist as a limit on a bulk")
+    check(r[2] == [15.5, 33.5, 41.5], "Suggested tape goals start about 3.5% up, with an inch of room on the waist")
+
+    r = await run("""const at=(waist,rate)=>{S.days={};scale(rate,42,160);for(const [n,v] of [[40,32],[3,waist]]){const k=addDays(today(),-n);S.days[k]=Object.assign({},S.days[k],{waist:v})}return text(waistNote())};
+        return [at(32.25,0.5),at(33,0.5),at(32.25,0.1),at(33,0.1)]""")
+    check("clean bulk" in r[0] and 'up 1" for' in r[1] and r[2:] == ["", ""], "Waist check on a bulk: a quarter inch is fine, an inch for 3 lbs isn't, and it needs 2 lbs gained to judge", r)
+
+    r = await run("scale(0.4);const a=road();S.settings.profile={goal:'cut'};S.settings.goal=155;const b=road();S.settings.profile={goal:'maintain'};return [a,b,road()]")
+    check(len(r[0]) == 3 and "at your current pace" in r[0][0][1] and "Mini-cut to about 166 lbs" == r[0][1][0] and "2027" in r[0][0][1] and "lbs a week" in r[1][0][1] and r[2] == [],
+          "The road ahead uses your pace when it's in range, else the goal's pace, and stays quiet on maintenance")
+    r = await run("did([[addDays(today(),-3),'pull',true,100]]);const m=milestone('Lat pulldown'),b=e1rm(100,10);return [m.w%5,m.r,e1rm(m.w,m.r)/b,milestone('Hack squat')]")
+    check(r[0] == 0 and r[1] == 10 and 1.04 < r[2] < 1.12 and r[3] is None, "A lift's next milestone is about 5% over its best, at a weight that exists")
+    r = await run("const d={date:today(),food:[{n:'x',c:1800,p:170,q:1}]};const a=text(foodIdea(d,T()));S.settings.profile={goal:'cut'};return [a,foodIdea(d,T())]")
+    check("still need the calories" in r[0] and r[1] == "", "Protein done but calories short: a food idea on a bulk, nothing on a cut")
+    await ctx.close()
 
 
 async def main():
@@ -63,8 +176,27 @@ async def main():
         r = await run("""set_history([[35,'Chest press machine',[[150,12],[150,10],[150,8]]],[28,'Chest press machine',[[150,12],[150,11],[150,8]]],
             [21,'Chest press machine',[[150,12],[150,11],[150,9]]],[14,'Chest press machine',[[150,12],[150,12],[150,9]]],[7,'Chest press machine',[[150,12],[150,12],[150,10]]]]);
             return tgt('Chest press machine')""")
-        check(r["stall"] is None and r["t"][2] == [150, 11, False],
-              "More reps on later sets at the same weight is progress, not a stall (the first set was already at the top)")
+        check(r["stall"] is None, "More reps on later sets at the same weight is progress, not a stall (the first set was already at the top)")
+        check(r["t"] == [[155, 8, False], [155, 8, False], [150, 10, False]] and r["hint"] == "+5 lbs on sets 1 and 2",
+              "Sets at the top of the range two sessions in a row go up on their own; the set that lags repeats its last weight and reps")
+
+        r = await run("""const cp=(d,r)=>[d,'Chest press machine',r];set_history([cp(14,[[150,12],[150,10],[150,8]]),cp(7,[[150,11],[150,11],[150,8]])]);const once=tgt('Chest press machine');
+            set_history([cp(14,[[150,12],[150,11],[150,8]]),cp(7,[[155,8],[150,11],[150,8]])]);const after=tgt('Chest press machine');
+            set_history([cp(14,[[150,11],[150,12],[150,8]]),cp(7,[[150,11],[150,12],[150,8]])]);const later=tgt('Chest press machine');
+            set_history([cp(21,[[155,12],[150,10],[150,8]]),cp(7,[[155,12],[150,12],[150,12]])]);return [once,after,later,tgt('Chest press machine')]""")
+        check(r[0]["t"][0] == [150, 12, False] and r[0]["hint"] == "+1 rep", "One session at the top isn't enough for a set to go up on its own")
+        check(r[1]["t"] == [[155, 9, False], [150, 11, False], [150, 8, False]] and r[1]["stall"] is None, "After a set went up on its own, the next target builds on each set's own weight")
+        check(r[2]["t"][0] == [150, 12, False] and r[2]["t"][1][0] == 150, "Only the first sets go up on their own, never one after a set that isn't there yet")
+        check(r[3]["t"] == [[160, 8, False], [155, 8, False], [155, 8, False]], "When every set is at the top, each one goes up from its own weight")
+
+        r = await run("""const cp=(d,r)=>[d,'Chest press machine',r];set_history([cp(35,[[150,12],[150,11],[150,8]]),cp(28,[[155,8],[150,11],[150,8]]),cp(21,[[155,8],[150,12],[150,8]]),
+            cp(14,[[155,8],[150,12],[150,9]]),cp(7,[[155,8],[150,12],[150,10]])]);return tgt('Chest press machine')""")
+        check(r["stall"] is None, "With different weights on each set, more reps on the later sets still counts as progress")
+
+        r = await run("""const b=(d,r)=>[d,'Smith bench press',r.map(x=>[205,x])];set_history([b(21,[8,7,5]),b(14,[7,5,4]),b(7,[5,5,5])]);const dn=tgt('Smith bench press');
+            set_history([b(21,[8,7,5]),b(14,[7,5,4])]);const one=tgt('Smith bench press');set_history([b(21,[8,7,5]),b(14,[7,5,4]),b(7,[8,6,5])]);return [dn,one,tgt('Smith bench press')]""")
+        check(r[0]["t"] == [[185, 10, False]] * 3 and r[0]["hint"].startswith("Down 2 sessions in a row"), "Two sessions in a row well under the last good one is a stall right away, without waiting for a third")
+        check(r[1]["stall"] is None and r[2]["stall"] is None, "One bad session, or a bad one and a recovery, isn't")
 
         r = await run("""set_history([[28,'Chest press machine',[[150,12],[150,12],[150,12]]],[21,'Chest press machine',[[155,8],[155,8],[155,8]]],
             [14,'Chest press machine',[[155,9],[155,8],[155,8]]],[7,'Chest press machine',[[155,9],[155,9],[155,8]]]]);return tgt('Chest press machine')""")
@@ -107,7 +239,15 @@ async def main():
 
         # ---- going up ----
         r = await run("""set_history([[7,'Cable lateral raise',[[12.5,20],[12.5,20],[12.5,20],[10,12]]]]);return tgt('Cable lateral raise')""")
-        check(r["t"][0] == [17.5, 12, False], "A drop set after the planned sets doesn't stop the weight going up")
+        check(r["t"][0] == [15, 12, False], "A drop set after the planned sets doesn't stop the weight going up")
+
+        r = await run("""const cl=(d,w,r)=>[d,'Cable lateral raise',[[w,r],[w,r],[w,r]]];set_history([cl(7,12.5,20)]);const big=tgt('Cable lateral raise');
+            set_history([cl(14,10,20),cl(7,12.5,20)]);const small=tgt('Cable lateral raise');set_history([cl(14,12,20),cl(7,12.5,20)]);const same=tgt('Cable lateral raise');
+            const cp=(d,w)=>[d,'Chest press machine',[[w,12],[w,12],[w,12]]];set_history([cp(14,147.5),cp(7,150)]);const heavy=tgt('Chest press machine');
+            progEx('Cable lateral raise').inc=5;set_history([cl(14,10,20),cl(7,12.5,20)]);const own=tgt('Cable lateral raise');delete progEx('Cable lateral raise').inc;
+            return [big,small,same,heavy,own].map(x=>x.t[0][0]).concat(small.hint)""")
+        check(r == [17.5, 15, 17.5, 155, 17.5, "+2.5 lbs"],
+              "A light lift goes up by the smaller step you've logged on it when 5 lbs is over 10%; heavier lifts and a jump you set yourself don't change")
 
         r = await run("""set_history([[7,'Dips',[['',15],['',15],['',15]]]]);return tgt('Dips')""")
         check(r["t"][0] == [5, 10, True] and r["text"].startswith("BW+5 ×") and "add 5 lbs" in r["hint"],
@@ -182,6 +322,16 @@ async def main():
 
         r = await tr("set_weights(-0.4)")
         check(r["adj"] == 150 and "Add about 150 cal" in r["text"], "Bulk: losing weight for 4 weeks adds 150 calories")
+        r = await tr(eat + "set_weights(-0.4);eat(2300)")
+        check(r["adj"] == 0 and "averaged 2,300 cal, 450 under your 2,750 target" in r["text"], "Bulk: losing weight while eating well under the target says to hit the target, not raise it")
+        r = await tr(eat + "set_weights(-0.4);eat(2700)")
+        check(r["adj"] == 150, "Bulk: losing weight on what the target says does raise it")
+        r = await tr(eat + "set_weights(-0.4);eat(3100)")
+        check(r["adj"] == 150, "Bulk: losing weight while eating over the target raises it too")
+        r = await tr(eat + "set_weights(1.3);eat(3200)")
+        check(r["adj"] == 0 and "450 over your 2,750 target" in r["text"], "Bulk: gaining too fast while eating over the target says to get back to it first")
+        r = await tr(eat + "set_weights(-0.4);eat(2300,2)")
+        check(r["adj"] == 150, "With food logged on under 60% of the days the average isn't used")
         r = await tr("set_weights(1.3)")
         check(r["adj"] == -150, "Bulk: gaining well over 0.5 lb a week cuts 150 calories")
         r = await tr("set_weights(-0.4);S.settings.calAdjOn=D(5);S.settings.calAdj=weekStart(D(5))")
@@ -192,6 +342,11 @@ async def main():
         check(r["adj"] == -150, "Cut: holding steady for 4 weeks takes 150 calories off")
         r = await tr("S.settings.profile={goal:'bulk'};S.days={};for(let i=0;i<5;i++)S.days[D(i)]={date:D(i),food:[],weight:165}")
         check(r["adj"] == 0 and r["ch"] is None and "2 weeks" in r["text"], "Under 2 weeks of weigh-ins: no trend and no advice yet")
+
+        # ---- missed workouts, what to fix first, the goal physique ----
+        # A page whose clock says Wednesday 18 Nov 2026, with a Sun push, Mon pull, Wed legs, Thu upper, Fri arms program.
+        cases = json.loads((pathlib.Path(__file__).parent / "flow_cases.json").read_text())
+        await flow_and_physique(browser, cases, errors)
 
         await browser.close()
     write_summary()

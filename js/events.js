@@ -42,6 +42,7 @@ app.addEventListener('change',e=>{
   if(el.id==='photofile'){const f=el.files&&el.files[0];if(f)addPhoto(f,POSES.some(p=>p[0]===S.pose)?S.pose:'front');return}
   if(el.id==='camfile'||el.id==='camretake'){const f=el.files&&el.files[0];if(f){setSnaps([f]);if(el.id==='camfile')S.snapTxt='';S.snap=null;S.sheet='cam';render()}return}
   if(el.id==='snapfile'){const fs=Array.from(el.files||[]);if(fs.length){setSnaps(fs,true);S.snap=null;render()}el.value='';return}
+  if(ds.flow!=null){const before=clone(cfg()),s=clone(cfg());if(el.checked)s.flow=today();else delete s.flow;S.wp=null;putSettings(s);render();toast(el.checked?'Missed workouts carry over':'Back to fixed days',()=>{S.wp=null;putSettings(before)});return}
   if(ds.push){pushHour(ds.push,+el.value);return}
   if(ds.pushn){pushToggle(ds.pushn,el.checked);return}
   if(el.id==='acboard'){setSharing(el.checked);return}
@@ -50,8 +51,9 @@ app.addEventListener('change',e=>{
   else if(el.id==='liftsel'){S.lift=el.value;render()}
   else if(el.id==='axsel'){if(el.value==='__new'){S.addNew=true;render();const t=$('#axn');if(t)t.focus()}else{S.addNew=false;S.addPick=el.value;render()}}
   else if(el.id==='swapsel'){if(el.value==='__new'){S.swapNew=true;render();const t=$('#swapname');if(t)t.focus()}else{S.swapNew=false;S.swapPick=el.value;render()}}
-  else if(el.id==='goalsel'){const s=clone(cfg());s.profile=Object.assign({},s.profile,{goal:el.value});s.phaseStart=today();putSettings(s);render()}
-  else if(ds.set){const s=clone(cfg());s[ds.set]=num(el.value);putSettings(s);render()}
+  // A new goal or calorie target starts the weight trend over (calAdjOn), so the advice isn't judging the old one.
+  else if(el.id==='goalsel'){const s=clone(cfg());s.profile=Object.assign({},s.profile,{goal:el.value});s.phaseStart=s.calAdjOn=today();putSettings(s);render()}
+  else if(ds.set){const s=clone(cfg()),was=T().cal;s[ds.set]=num(el.value);if(ds.set==='cal'&&Math.abs((s.cal||0)-was)>=50)s.calAdjOn=today();putSettings(s);render()}
   else if(ds.pre!=null&&ds.pf==='g')render();
 });
 app.addEventListener('click',e=>{
@@ -187,12 +189,21 @@ app.addEventListener('click',e=>{
   else if(act==='sugdo'){const sg=suggestions().find(x=>x.id===ds.id);if(!sg)return;const before=clone(cfg()),s=clone(cfg());sg.apply(s);putSettings(s);render();toast('Plan updated: '+sg.text,()=>putSettings(before))}
   else if(act==='gosug'){S.tab='plan';render();glideTop()}
   else if(act==='sugskip'){const s=clone(cfg());s.skipSug=Object.assign({},s.skipSug,{[ds.id]:weekStart(today())});putSettings(s);render()}
+  // Missed workouts: carry them over from now on, or do one today (or rest) just this once.
+  else if(act==='flowon'){const before=clone(cfg()),s=clone(cfg());s.flow=today();S.wp=null;putSettings(s);render();toast('Missed workouts carry over',()=>{S.wp=null;putSettings(before)})}
+  else if(act==='makeup'){const td=today(),k=ds.k;if(!dayOf(k))return;wpSave(td,k);S.wp=null;render();glideTop();toast(`Today is ${titleOf(k)}`,()=>{S.wp=null;wpSave(td,schedOn(td))})}
+  else if(act==='makeupx'){const before=clone(cfg()),s=clone(cfg());s.skipSug=Object.assign({},s.skipSug,{makeup:today()});putSettings(s);render();toast('Rest day it is',()=>putSettings(before))}
+  // Tape goals: empty means no goal for that one.
+  else if(act==='tapeset'||act==='tapex'){S.tapeEdit=act==='tapeset';render()}
+  else if(act==='tapesave'){const before=clone(cfg()),s=clone(cfg()),t={};for(const [f] of MEAS){const v=num(($('#tg_'+f)||{}).value);if(v>=5&&v<=100)t[f]=v}
+    if(Object.keys(t).length)s.tape=t;else delete s.tape;S.tapeEdit=false;putSettings(s);render();toast('Tape goals saved',()=>putSettings(before))}
+  else if(act==='tapeall'){S.tapeAll=!S.tapeAll;render()}
   else if(act==='cardio'){const before=dayDoc(S.wd),d=dayDoc(S.wd);if(num(d.cardio)>0){delete d.cardio;putDay(S.wd,d);render();undoDay(S.wd,before,'cardio')}else{d.cardio=20;putDay(S.wd,d);render()}}
   else if(act==='info'){S.info=Object.assign({},S.info,{[ds.id]:!(S.info&&S.info[ds.id])});render()}
   else if(act==='welcomed'){const s=clone(cfg());s.welcomed=true;putSettings(s);render()}
   else if(act==='checkok'){const s=clone(cfg());s.checkin=weekStart(today());putSettings(s);render()}
   else if(act==='checkshow'||act==='checkhide'){S.showCheckin=act==='checkshow';render()}
-  else if(act==='phase'){const p=nextPhases()[i];if(!p||!goalReached())return;const s=clone(cfg());s.profile=Object.assign({},s.profile,{goal:p.goal});s.cal=p.cal;s.pro=p.pro;s.goal=p.gw;s.phaseStart=today();putSettings(s);toast(p.label+': targets updated');render()}
+  else if(act==='phase'){const p=nextPhases()[i];if(!p||!goalReached())return;const s=clone(cfg());s.profile=Object.assign({},s.profile,{goal:p.goal});s.cal=p.cal;s.pro=p.pro;s.goal=p.gw;s.phaseStart=s.calAdjOn=today();putSettings(s);toast(p.label+': targets updated');render()}
   else if(act==='preadd'){const s=clone(cfg());const ps=clone(presets());ps.push({g:'Snacks',n:'New food',c:100,p:10});s.presets=ps;putSettings(s);render()}
   else if(act==='prereset'){const s=clone(cfg());delete s.presets;putSettings(s);render()}
   else if(act==='signout'){signOut()}
