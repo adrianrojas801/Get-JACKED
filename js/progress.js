@@ -182,6 +182,7 @@ const SOURCES=[
   ['Resting over a minute helps a little; past about 90 seconds there is no clear extra growth.','Singer 2024','https://doi.org/10.3389/fspor.2024.1429789'],
   ['Adding reps or adding weight both work as progression.','Plotkin 2022','https://pubmed.ncbi.nlm.nih.gov/36199287/'],
   ['Doing the week’s workouts in a different order gave similar strength gains, so a missed one can move.','Colquhoun 2017','https://pubmed.ncbi.nlm.nih.gov/28129275/'],
+  ['Starting heavier and using less weight on later sets grew the same muscle as one weight for every set.','Lima 2018','https://pubmed.ncbi.nlm.nih.gov/29584518/'],
   ['A planned week off mid-program did not add muscle and cost some strength.','Coleman 2024','https://pubmed.ncbi.nlm.nih.gov/38274324/'],
   ['Eating under maintenance holds back muscle growth from lifting, more the bigger the gap.','Murphy 2022','https://pubmed.ncbi.nlm.nih.gov/34623696/'],
   ['Gaining weight faster mostly adds fat, not muscle.','Helms 2023','https://pubmed.ncbi.nlm.nih.gov/37914977/'],
