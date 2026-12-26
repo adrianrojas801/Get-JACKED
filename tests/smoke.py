@@ -1111,6 +1111,16 @@ async def the_look(browser, errors):
     await tile.click(); await idle(page, 300)
     check(before == [0, 0, 0] and await arcs() == [.5, .5, 0], f"Logging a food fills the rings {before} {await arcs()}")
     check(plus and not await tile.locator(".addon").is_visible() and await tile.locator(".qn").inner_text() == "×1", "A food button has a plus, which becomes the count once it's logged")
+    # Each food is one line that matches the log under it, however long its name is.
+    row = await page.evaluate("""(() => { const box = e => e.getBoundingClientRect(), keep = S.settings.presets;
+      S.settings.presets = [{n: 'Rolled oats (15g)', c: 57, p: 2.5, g: 'Meals'}, {n: 'Eggs (3)', c: 215, p: 19, g: 'Meals'}, {n: 'Protein bar with a very long name, Chocolate Chip Cookie Dough', c: 150, p: 28, g: 'Meals'}]; render();
+      const bs = [...document.querySelectorAll('.foodcard .chips button')].slice(0, 3), plus = document.querySelector('#flog button[data-act] + button:last-child, #flog .icon:last-child');
+      const out = {h: bs.map(b => Math.round(box(b).height)), text: bs.map(b => b.querySelector('.fn').textContent), right: [box(bs[0].querySelector('.addon')).right, box(plus).right], w: [box(bs[0].querySelector('.addon')).width, box(plus).width]};
+      S.sheet = 'foods'; S.fq = 'g'; render(); filterFoods(); out.g = [...document.querySelectorAll('.sheet .fgroup:not(#fhist) .chips button')].filter(b => !b.hidden).map(b => b.dataset.n);
+      S.sheet = null; S.fq = ''; S.settings.presets = keep; render(); return out })()""")
+    check(len(set(row["h"])) == 1 and row["text"][:2] == ["Rolled oats 15g", "Eggs (3)"] and row["right"][0] == row["right"][1] and row["w"][0] == row["w"][1],
+          f"Food buttons are one line each, and their plus lines up with the log's {row}")
+    check(row["g"] and all("g" in n for n in row["g"]), f"Search looks at the names of foods, not at their numbers {row['g']}")
     await page.evaluate("S.settings.presets = undefined; S.tab = 'progress'; render()")
 
     # The muscle list is folded to what matters, with the rest one tap away.

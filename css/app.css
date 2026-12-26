@@ -268,19 +268,27 @@ table.board tr.me td:first-child{font-weight:600}
 .tag.off{color:var(--muted);text-decoration:line-through;border-style:dashed}
 
 /* ---------- food ---------- */
-/* Each food is a tile with a plus on it, so it reads as something to tap. Once logged, the plus becomes how many. */
-.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.chips button{position:relative;min-height:70px;border:1px solid color-mix(in srgb,var(--fill) 16%,var(--chip));background:var(--chip);padding:11px 46px 11px 13px;text-align:left;font:400 15px/1.3 var(--font);letter-spacing:0;white-space:normal;overflow-wrap:anywhere;transition:transform .12s var(--ease),background .2s,border-color .2s}
-.chips button:active:not(:disabled){opacity:1;transform:scale(.97);background:color-mix(in srgb,var(--lit) 22%,var(--bg));border-color:var(--lit)}
-.chips button .muted{font-size:13px}
-.chips button.has{border-color:var(--lit);background:color-mix(in srgb,var(--lit) 12%,var(--bg))}
-.qn,.addon{position:absolute;top:50%;right:11px;transform:translateY(-50%);min-width:28px;height:28px;border-radius:14px;background:var(--fill);color:var(--onfill);pointer-events:none}
-.qn{display:none;padding:0 6px;font:500 14px/28px var(--display);text-align:center}
-.addon{display:grid;place-items:center}.addon .ico{width:16px;height:16px;stroke-width:2}
-.chips button.has .qn{display:block}.chips button.has .addon{display:none}
+/* A food is one line to tap: name, numbers, and a plus in the same outlined square as the buttons in the log below it.
+   Once logged, the name and square turn emerald and the plus becomes how many. */
+.chips button{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:9px 0;border:none;border-bottom:1px solid var(--line);text-align:left;font:400 13.5px/22px var(--font);letter-spacing:0;color:var(--muted)}
+.chips button[hidden]{display:none}
+.chips button:last-child{border-bottom:none}
+.fn{flex:1;min-width:0;display:flex;flex-wrap:wrap;column-gap:8px}
+.fn>span{font:400 17px/22px var(--display);color:var(--text);max-width:100%;overflow-wrap:anywhere}
+.fn small{font-size:13px}
+.fm{flex:none;white-space:nowrap}
+.qn,.addon{flex:none;display:grid;place-items:center;width:38px;height:38px;border:1px solid color-mix(in srgb,var(--text) 26%,transparent);color:var(--text);transition:background .2s,border-color .2s}
+.qn{display:none;border-color:var(--lit);color:var(--good);font:500 15px/1 var(--display)}
+.addon .ico{width:18px;height:18px}
+.chips button.has .fn>span{color:var(--good)}
+.chips button.has .qn{display:grid}.chips button.has .addon{display:none}
+.chips button:active:not(:disabled){opacity:1}
+.chips button:active:not(:disabled) :is(.qn,.addon){background:var(--lit);border-color:var(--lit);color:var(--onlit)}
 .qn.pop{animation:pop .4s var(--ease)}
-@keyframes pop{0%{transform:translateY(-50%) scale(.4)}100%{transform:translateY(-50%) scale(1)}}
-.foodcard .chips{margin-top:16px}
+@keyframes pop{0%{transform:scale(.6)}100%{transform:none}}
+/* On Today a name keeps to one line, and a portion that doesn't fit beside it is left out. Add foods shows all of it. */
+@media (min-width:351px){.foodcard .fn{height:22px;overflow:hidden}.foodcard .fn>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.foodcard .chips{margin-top:10px}
 .fsum .muted{font-size:15px}
 .fsum .muted+.muted{font-size:13.5px}
 #flog>.row{margin:26px 0 4px}
