@@ -88,7 +88,7 @@ function foodHits(n=12){
 // Runs as you type in Search foods: hides the buttons that don't match and adds matches from your whole log.
 function filterFoods(){
   const q=(S.fq||'').trim().toLowerCase(),hist=$('#fhist');if(!hist)return;let any=false;
-  app.querySelectorAll('.sheet .fgroup:not(#fhist)').forEach(g=>{let on=false;g.querySelectorAll('.chips button').forEach(b=>{b.hidden=!!q&&!b.textContent.toLowerCase().includes(q);on=on||!b.hidden});g.hidden=!on;any=any||on});
+  app.querySelectorAll('.sheet .fgroup:not(#fhist)').forEach(g=>{let on=false;g.querySelectorAll('.chips button').forEach(b=>{b.hidden=!!q&&!b.dataset.n.includes(q);on=on||!b.hidden});g.hidden=!on;any=any||on});
   const hits=foodHits(),d=dayDoc(S.dk);
   hist.innerHTML=hits.length?`<h3>Logged before</h3><div class="chips">${hits.map((p,i)=>chip('hist',i,p,d)).join('')}</div>`:'';hist.hidden=!hits.length;
   // Nothing matches: the name goes into the box below, ready for its calories.
@@ -97,7 +97,10 @@ function filterFoods(){
 }
 // Where each kind of food button gets its list. The click handler and refreshFood both read from here.
 const FOOD_SRC={preset:()=>presets(),recent:()=>recentFoods(S.dk),quick:()=>topFoods(S.dk),hist:()=>foodHits()};
-const chip=(act,i,p,d)=>{const q=pq(d,p);return `<button class="${q?'has':''}" data-act="${act}" data-i="${i}">${esc(p.n)}<br><span class="muted">${p.c} cal · ${p.p}g</span><span class="qn">×${q}</span><span class="addon" aria-hidden="true">${ico('plus')}</span></button>`};
+// One line per food: its name, a portion in brackets at the end of the name shown smaller ("Rolled oats (15g)", not "Eggs (3)"), the
+// numbers, and a plus that becomes how many once it's logged. data-n is what Search foods looks through.
+const chip=(act,i,p,d)=>{const q=pq(d,p),m=/^(.*\S)\s*\(([^()]*[a-z][^()]*)\)$/i.exec(p.n);
+  return `<button class="${q?'has':''}" data-act="${act}" data-i="${i}" data-n="${esc(String(p.n).toLowerCase())}"><span class="fn"><span>${esc(m?m[1]:p.n)}</span>${m?` <small>${esc(m[2])}</small>`:''}</span> <span class="fm">${fmt(p.c)} cal · ${p.p} g</span> <span class="qn">×${q}</span><span class="addon" aria-hidden="true">${ico('plus')}</span></button>`};
 // After a food tap: update the totals, rings, log and button counts in place, without redrawing the screen.
 function refreshFood(d,changed){
   if(!$('.fsum')||!$('#flog')){render();return}
