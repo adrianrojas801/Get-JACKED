@@ -760,8 +760,15 @@ async def with_history(browser, errors):
       el.dispatchEvent(mk('touchstart', 200)); el.dispatchEvent(mk('touchmove', 200 + dx / 2)); el.dispatchEvent(mk('touchend', 200 + dx)); }"""
     await page.evaluate(hswipe, -150); await idle(page, 400)
     check(await page.locator("button[data-v=friends].on").count() == 1, "Swiping left on Progress moves from Lifts to Friends")
-    await page.evaluate(hswipe, -150); await idle(page, 300)
-    check(await page.locator("button[data-v=friends].on").count() == 1, "Swiping left on the last section stays put")
+    bswipe = """([x0, x1]) => { const el = document.body; const t = (type, x) => new TouchEvent(type, {bubbles: true, cancelable: true,
+        touches: type === 'touchend' ? [] : [new Touch({identifier: 1, target: el, clientX: x, clientY: 600})],
+        changedTouches: [new Touch({identifier: 1, target: el, clientX: x, clientY: 600})]});
+      el.dispatchEvent(t('touchstart', x0)); el.dispatchEvent(t('touchend', x1)); }"""
+    await page.evaluate(hswipe, -150); await idle(page, 400)
+    check(await page.evaluate("S.tab") == "plan", "Swiping left past Friends moves on to Plan")
+    await page.evaluate(bswipe, [100, 250]); await idle(page, 400)
+    check(await page.evaluate("S.tab") == "progress" and await page.locator("button[data-v=friends].on").count() == 1,
+          "Swiping right from Plan comes back to Progress on Friends")
     await page.evaluate(hswipe, 30); await idle(page, 300)
     check(await page.locator("button[data-v=friends].on").count() == 1, "A short sideways swipe does nothing")
     await page.evaluate(hswipe, 150); await idle(page, 400)
@@ -772,6 +779,25 @@ async def with_history(browser, errors):
       el.dispatchEvent(t('touchstart', 250)); el.dispatchEvent(t('touchend', 100)); }""")
     await idle(page, 400)
     check(await page.locator("button[data-v=friends].on").count() == 1, "Swiping in the empty space below the cards also changes section")
+    # Between tabs: Today, Workout, Progress (Body, Lifts, Friends), Plan.
+    await page.click("#nav button[data-tab=today]"); await idle(page, 300)
+    await page.evaluate(bswipe, [100, 250]); await idle(page, 300)
+    check(await page.evaluate("S.tab") == "today", "Swiping right on Today stays put")
+    await page.evaluate(bswipe, [300, 120]); await idle(page, 400)
+    check(await page.evaluate("S.tab") == "workout", "Swiping left on Today moves to Workout")
+    await page.evaluate(bswipe, [300, 120]); await idle(page, 400)
+    check(await page.evaluate("S.tab") == "progress" and await page.locator("button[data-v=body].on").count() == 1,
+          "Swiping left on Workout moves to Progress, on Body")
+    await page.evaluate(bswipe, [100, 250]); await idle(page, 400)
+    check(await page.evaluate("S.tab") == "workout", "Swiping right on Body goes back to Workout")
+    await page.evaluate(bswipe, [5, 200]); await idle(page, 300)
+    check(await page.evaluate("S.tab") == "workout", "A swipe that starts at the screen's edge is left to iOS")
+    await page.click("#nav button[data-tab=today]"); await idle(page, 300)
+    await page.evaluate("S.sheet='foods';render()"); await idle(page, 200)
+    await page.evaluate(bswipe, [300, 120]); await idle(page, 300)
+    check(await page.evaluate("S.tab") == "today" and await page.locator(".sheet").count() == 1, "No swiping between screens while a sheet is open")
+    await page.evaluate("S.sheet=null;render()"); await idle(page, 200)
+    await page.click("#nav button[data-tab=progress]"); await idle(page, 300)
     await page.click("button[data-act=psec][data-v=lifts]"); await idle(page, 300)
     heads = await page.eval_on_selector_all("#app h2", "h => h.map(x => x.textContent.trim().toLowerCase())")
     check(heads.index("sets per muscle") < heads.index("lifts") < heads.index("lifts this week") < heads.index("records"),
