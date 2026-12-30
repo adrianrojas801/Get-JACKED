@@ -243,21 +243,37 @@ function endSwipe(){
 }
 app.addEventListener('touchend',endSwipe);app.addEventListener('touchcancel',endSwipe);
 
-// ---------- swipe left or right between Body, Lifts and Friends on Progress ----------
-// Listens on the whole page, because a short section leaves empty space below #app.
-let PS=null;const PSEC=['body','lifts','friends'];
+// ---------- swipe left or right between screens ----------
+// The screens sit in a row like the tab bar (except on Today's stage, which moves through the days, see swipeDay()): Today, Workout, Progress (Body, Lifts, Friends), Plan. A swipe moves one step:
+// on Progress it moves between the sections first and leaves the tab past either end, landing on the section nearest the
+// side you came from. Listens on the whole page, because a short screen leaves empty space below #app. Never from a text
+// field, a chart (dragging along it reads it), a drag handle, the tab bar, the rest timer or an open sheet, and not from
+// the screen's edges, where iOS has its own gestures.
+let PS=null;const PSEC=['body','lifts','friends'],TABS=['today','workout','progress','plan'];
 document.addEventListener('touchstart',e=>{
-  PS=null;if(S.tab!=='progress'||S.sheet||e.touches.length!==1||e.target.closest('input,textarea,select,.sheet,.chart,#nav,#timer'))return;   // dragging along a chart reads it
-  PS={x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now()};
+  PS=null;if(!TABS.includes(S.tab)||S.sheet||S.reorder||e.touches.length!==1)return;
+  const x=e.touches[0].clientX;if(x<20||x>innerWidth-20)return;
+  if(e.target.closest('input,textarea,select,.sheet,.chart,.handle,#nav,#timer'))return;
+  PS={x,y:e.touches[0].clientY,t:Date.now(),day:S.tab==='today'&&!!e.target.closest('.stage')};
 },{passive:true});
 document.addEventListener('touchend',e=>{
   if(!PS||!e.changedTouches.length)return;const s=PS;PS=null;
   const dx=e.changedTouches[0].clientX-s.x,dy=e.changedTouches[0].clientY-s.y;
   if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5||Date.now()-s.t>800)return;
-  const i=PSEC.indexOf(PSEC.includes(S.psec)?S.psec:'lifts')+(dx<0?1:-1);
-  if(i<0||i>=PSEC.length)return;
-  S.psec=PSEC[i];S.showCheckin=false;render();glideTop();
+  if(s.day)swipeDay(dx<0?1:-1);else swipeTo(dx<0?1:-1);
 },{passive:true});
+// On Today's stage (the day, its session and the week strip) a swipe moves through the days instead, like its arrows:
+// right goes back a day, left goes forward, and it stops at today.
+function swipeDay(step){const k=addDays(S.dk,step);if(k>today())return;S.dk=k;render()}
+function swipeTo(step){
+  if(S.tab==='progress'){
+    const cur=PSEC.includes(S.psec)?S.psec:(liftNames().length?'lifts':'body'),i=PSEC.indexOf(cur)+step;
+    if(i>=0&&i<PSEC.length){S.psec=PSEC[i];S.showCheckin=false;render();glideTop();return}
+  }
+  const t=TABS[TABS.indexOf(S.tab)+step];if(!t)return;
+  if(t==='progress')S.psec=step>0?'body':'friends';
+  const b=document.querySelector(`#nav button[data-tab=${t}]`);if(b)b.click();  // same as tapping the tab
+}
 
 // ---------- drag to reorder ----------
 let DR=null;
