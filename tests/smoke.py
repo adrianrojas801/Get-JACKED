@@ -781,6 +781,19 @@ async def with_history(browser, errors):
     check(await page.locator("button[data-v=friends].on").count() == 1, "Swiping in the empty space below the cards also changes section")
     # Between tabs: Today, Workout, Progress (Body, Lifts, Friends), Plan.
     await page.click("#nav button[data-tab=today]"); await idle(page, 300)
+    sswipe = """([x0, x1]) => { const el = document.querySelector('.stage'); const r = el.getBoundingClientRect(), y = r.top + r.height / 2;
+        const t = (type, x) => new TouchEvent(type, {bubbles: true, cancelable: true,
+        touches: type === 'touchend' ? [] : [new Touch({identifier: 1, target: el, clientX: x, clientY: y})],
+        changedTouches: [new Touch({identifier: 1, target: el, clientX: x, clientY: y})]});
+      el.dispatchEvent(t('touchstart', x0)); el.dispatchEvent(t('touchend', x1)); }"""
+    await page.evaluate(sswipe, [100, 250]); await idle(page, 300)
+    check(await page.evaluate("S.tab") == "today" and await page.evaluate("S.dk") == ago(1), "Swiping right on Today's stage goes back a day")
+    await page.evaluate(sswipe, [100, 250]); await idle(page, 300)
+    check(await page.evaluate("S.dk") == ago(2), "And again, another day")
+    await page.evaluate(sswipe, [300, 120]); await page.evaluate(sswipe, [300, 120]); await idle(page, 300)
+    check(await page.evaluate("S.dk") == ago(0) and await page.evaluate("S.tab") == "today", "Swiping left on the stage comes forward to today")
+    await page.evaluate(sswipe, [300, 120]); await idle(page, 300)
+    check(await page.evaluate("S.dk") == ago(0) and await page.evaluate("S.tab") == "today", "It stops at today and doesn't change tabs")
     await page.evaluate(bswipe, [100, 250]); await idle(page, 300)
     check(await page.evaluate("S.tab") == "today", "Swiping right on Today stays put")
     await page.evaluate(bswipe, [300, 120]); await idle(page, 400)
