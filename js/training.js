@@ -94,8 +94,8 @@ function hint(last,ex,stall){
 // What a stalled lift should do next, for Progress: {w} to drop to, {rep:true} to beat one set by a rep, or null when
 // it's already lighter and building back up. Same decision as the target on the Workout tab.
 function stallNext(n){
-  const st=stallOf(n),last=st&&lastFor(n,today());if(!last)return null;
-  const ex=progEx(n)||{n,r:'8-12',s:last.sets.length},w=backoffFor(last,ex,st);
+  const st=stallOf(n),last=st&&lastFor(n,today(),undefined,st.prog);if(!last)return null;
+  const ex=dayEx(n,st.prog)||{n,r:'8-12',s:last.sets.length},w=backoffFor(last,ex,st);
   return w!=null?{w}:Math.max(...last.sets.map(s=>num(s.w)||0))>=st.w*0.95?{rep:true}:null;
 }
 // ---------- lift stats (shared by the workout hints, finish summary, Progress and records) ----------
@@ -121,9 +121,9 @@ const bestOf=hist=>hist.reduce((m,x)=>!m||x.v>m.v?x:m,null);
 const daysBetween=(a,b)=>Math.round((parseKey(b)-parseKey(a))/864e5);
 // Each session of a lift, oldest first, for the stall check: the top weight W, the reps of every set done at W (in
 // order), the best set's e1rm v, and skip (an off day, or tired from earlier work).
-function liftSessions(name,upTo,excludeId){
+function liftSessions(name,upTo,excludeId,prog){
   const out=[];
-  for(const {id,w,ex} of sessionsOf(name)){
+  for(const {id,w,ex} of sessionsFor(name,prog)){
     if(id===excludeId||(upTo&&w.date>upTo))continue;
     const sets=ex.flatMap(setsDone);if(!sets.length)continue;
     const W=Math.max(...sets.map(s=>num(s.w)||0)),reps=sets.filter(s=>(num(s.w)||0)===W).map(s=>num(s.r));
@@ -137,9 +137,17 @@ function liftSessions(name,upTo,excludeId){
 // count starts over from it. A stall is 3+ sessions over 2+ weeks without progress. Going backwards doesn't need the third
 // session: the last 2 both 15%+ under that session's reps at the same weight is a stall too (down: true). Off days and
 // sessions tired from earlier work are left out. Returns {n, since (the last session that moved it), w (its weight), best, down} or null.
+// A lift on more than one program day is checked day by day (sessionsFor): with prog, that day's sessions; without it,
+// it's stalled only when it's stalled on every day it has been done on, and the result says which day (prog).
 const DOWN=0.85;
-function stallOf(name,upTo,excludeId){
-  const ss=liftSessions(name,upTo,excludeId).filter(x=>!x.skip);if(!ss.length)return null;
+function stallOf(name,upTo,excludeId,prog){
+  const days=liftDays(name);
+  if(days.length>1&&!prog){
+    const done=days.filter(d=>sessionsOf(name).some(s=>s.w.prog===d));
+    if(done.length){const sts=done.map(d=>stallOf(name,upTo,excludeId,d));if(sts.some(x=>!x))return null;
+      return sts.sort((a,b)=>b.since.localeCompare(a.since))[0]}
+  }
+  const ss=liftSessions(name,upTo,excludeId,prog).filter(x=>!x.skip);if(!ss.length)return null;
   const sum=(r,k)=>r.slice(0,k).reduce((a,b)=>a+b,0),reps=x=>x.all.map(s=>s[1]);
   let ref=ss[0],best=ss[0],after=[];
   for(const s of ss.slice(1)){
@@ -154,10 +162,10 @@ function stallOf(name,upTo,excludeId){
   const flat=after.length>=3&&daysBetween(ref.date,last.date)>=14;if(!down&&!flat)return null;
   // Every planned set at the top of the range last time, or a set ready to go up on its own, means the next step is more
   // weight, not a stall.
-  const pe=progEx(name);
+  const pe=dayEx(name,prog);
   if(pe){const hi=repRange(pe)[1],k=Math.max(1,num(pe.s)||3);if(last.reps.length>=k&&last.reps.slice(0,k).every(r=>r>=hi))return null;
-    if(readySets(lastFor(name,upTo||today(),excludeId),pe).length)return null}
-  return Object.assign({n:after.length,since:ref.date,w:ref.W,best:best.date},flat?{}:{down:true});
+    if(readySets(lastFor(name,upTo||today(),excludeId,prog),pe).length)return null}
+  return Object.assign({n:after.length,since:ref.date,w:ref.W,best:best.date},flat?{}:{down:true},prog&&days.length>1?{prog}:{});
 }
 // One entry per lift (names that differ only in capitals or spaces count once), spelled as most recently logged.
 const liftNames=()=>workoutIndex().names;

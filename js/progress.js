@@ -189,7 +189,7 @@ const SOURCES=[
   ['On a cut, losing about 0.7% of body weight a week kept more muscle than twice that pace.','Garthe 2011','https://pubmed.ncbi.nlm.nih.gov/21558571/'],
   ['Light and heavy weights grow similar muscle when sets are hard; heavy is better for max strength.','Schoenfeld 2017','https://pubmed.ncbi.nlm.nih.gov/28834797/'],
   ['Adjusting the weight to how you feel that day works about as well as fixed targets.','Hickmott 2022','https://pubmed.ncbi.nlm.nih.gov/35038063/'],
-  ['A lift done later in a workout, after another lift for the same muscle, gets fewer reps.','Simão 2012','https://pubmed.ncbi.nlm.nih.gov/22292516/'],
+  ['A lift done later in a workout, after another lift for the same muscle, gets fewer reps, so a lift on two days is compared with the same day.','Simão 2012','https://pubmed.ncbi.nlm.nih.gov/22292516/'],
   ['Protein helps up to about 1.6 g per kg (0.7 g per lb) a day; the targets here sit above that.','Morton 2018','https://pubmed.ncbi.nlm.nih.gov/28698222/'],
   ['A big serving of protein is still put to use over the next 12 hours, so a late one counts.','Trommelen 2023','https://pubmed.ncbi.nlm.nih.gov/38118410/'],
   ['Day-to-day weight swings about 0.5% of body weight, so calorie advice uses a 4-week trend, not one week.','Khosla 1964','https://doi.org/10.1079/BJN19640022'],

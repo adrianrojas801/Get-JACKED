@@ -231,6 +231,17 @@ function workoutIndex(){
 function holdIndex(draw){workoutIndex();WXheld=true;try{return draw()}finally{WXheld=false}}
 // The sessions that have this lift, oldest first: [{id, w, ex: [the entries for it]}].
 const sessionsOf=name=>workoutIndex().lifts.get(liftKey(name))||[];
+// The program days a lift is on. A lift on more than one day is usually done in a different place on each (first on Push,
+// after flat bench on Chest + back), and a lift done later in a session does fewer reps. So its targets and stalls are
+// worked out from that day's sessions only: sessionsFor(name, prog). Until the lift has been done on that day, all of its
+// sessions count.
+const liftDays=name=>{const P=PROG();return Object.keys(P.days||{}).filter(k=>(P.days[k].ex||[]).some(e=>sameLift(e.n,name)))};
+function sessionsFor(name,prog){
+  const all=sessionsOf(name);if(!prog||liftDays(name).length<2)return all;
+  const mine=all.filter(s=>s.w.prog===prog);return mine.length?mine:all;
+}
+// The program entry for a lift on one day, else the entry with the most sets anywhere.
+const dayEx=(n,prog)=>{const d=prog&&PROG().days&&PROG().days[prog];return (d&&(d.ex||[]).find(e=>sameLift(e.n,n)))||progEx(n)};
 
 // A session marked as an off day (lighter weights or fewer sets) on purpose. It is skipped when picking "last time"
 // and when looking for a stall, so a bad day doesn't pull the next targets down.
@@ -239,8 +250,9 @@ const isOff=w=>!!w&&(w.off==='light'||w.off==='sets');
 // (w.tired, set by markTired in workout.js). Skipped the same way as off days, for that lift only.
 const tiredIn=(w,name)=>!!(w&&w.tired&&w.tired[liftKey(name)]);
 // The last session of a lift: {date, sets, prev}. prev is the sets of the normal session before it, if there is one.
-function lastFor(name,date,excludeId){
-  const list=sessionsOf(name).filter(s=>s.id!==excludeId&&s.w.date<=date).reverse();
+// With prog, a lift that's on more than one day looks only at that day's sessions (sessionsFor).
+function lastFor(name,date,excludeId,prog){
+  const list=sessionsFor(name,prog).filter(s=>s.id!==excludeId&&s.w.date<=date).reverse();
   // Normal sessions first; off days (and sessions where this lift was tired from earlier work) only when there's nothing else.
   const pick=ok=>{const out=[];for(const {w,ex} of list){if(!ok(w))continue;const sets=setsDone(ex[0]);if(sets.length&&out.push({date:w.date,sets})===2)break}return out};
   const normal=pick(w=>!isOff(w)&&!tiredIn(w,name)),[last,before]=normal.length?normal:pick(()=>true).slice(0,1);

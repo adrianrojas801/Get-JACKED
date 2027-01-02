@@ -172,6 +172,29 @@ async def main():
         await page.evaluate(HELPERS)
         run = lambda js: page.evaluate("(()=>{" + js + "})()")
 
+        # ---- a lift on two days is tracked day by day (done fresh on one, after another press on the other) ----
+        r = await run("""const keep=clone(S.settings);S.settings=Object.assign(clone(keep),{program:{days:{
+              push:{t:'Push',ex:[{n:'Incline Smith press',s:4,r:'6-10',rest:150}]},
+              upper:{t:'Chest + back',ex:[{n:'Smith bench press',s:3,r:'6-10',rest:150},{n:'Incline Smith press',s:3,r:'6-10',rest:150}]}},
+              order:['push','upper'],sched:['push','rest','rest','upper','rest','rest','rest']}});
+            const put=(n,prog,reps,w=165)=>{S.workouts[D(n)+'_'+prog]={date:D(n),prog,title:prog,done:true,updated:n,ex:[{n:'Incline Smith press',s:reps.length,r:'6-10',rest:150,sets:reps.map(r=>({w,r,d:true}))}]}};
+            S.workouts={};put(29,'upper',[7,6,5]);put(25,'push',[8,7,7,6]);put(22,'upper',[7,6,6]);put(18,'push',[8,8,7,6]);put(15,'upper',[7,7,6]);put(11,'push',[9,8,7,7]);put(8,'upper',[8,7,6]);put(4,'push',[9,8,8,7]);
+            const tg=prog=>{const w={date:today(),prog,ex:[]},pe=dayEx('Incline Smith press',prog),e=Object.assign({},pe,{sets:Array.from({length:pe.s},()=>({w:'',r:''}))});const o=targetOf(w,'x',e);return {last:o.last&&o.last.date,t:o.tg&&o.tg.map(x=>x.r),stall:!!o.stall}};
+            const out={push:tg('push'),upper:tg('upper')};
+            S.workouts={};put(29,'upper',[7,6,6]);put(25,'push',[8,7,7,6]);put(22,'upper',[7,6,6]);put(18,'push',[8,8,7,6]);put(15,'upper',[7,6,6]);put(11,'push',[9,8,7,7]);put(8,'upper',[7,6,6]);put(4,'push',[9,8,8,7]);
+            out.all=stallOf('Incline Smith press');out.upStall=stallOf('Incline Smith press',today(),undefined,'upper');out.upTg=tg('upper');
+            S.workouts={};put(25,'push',[8,7,7,6]);put(18,'push',[8,8,7,6]);out.first=tg('upper');
+            S.workouts={};put(32,'push',[8,7,7,6]);put(29,'upper',[7,6,6]);put(25,'push',[8,7,7,6]);put(22,'upper',[7,6,6]);put(18,'push',[8,7,7,6]);put(15,'upper',[7,6,6]);put(11,'push',[8,7,7,6]);put(8,'upper',[7,6,6]);put(4,'push',[8,7,7,6]);
+            out.both=stallOf('Incline Smith press');out.next=stallNext('Incline Smith press');
+            S.settings=keep;S.workouts={};return out""")
+        check(r["upper"]["last"] == await page.evaluate("D(8)") and r["upper"]["t"] == [9, 7, 6] and not r["upper"]["stall"],
+              "A lift on two days aims from its last session on the same day: after flat bench it's compared with last time after flat bench")
+        check(r["push"]["last"] == await page.evaluate("D(4)") and r["push"]["t"][:2] == [10, 8], "On the day it's done fresh, it aims from the last fresh session")
+        check(r["upStall"] is not None and r["all"] is None and r["upTg"]["stall"],
+              "Flat on one day but moving on the other isn't a stall overall (the day it's flat on still shows it)")
+        check(r["first"]["last"] == await page.evaluate("D(18)"), "The first time a lift is done on a new day, it aims from its other sessions")
+        check(r["both"] is not None and r["next"] is not None, "Flat on both days is a stall, and Progress still says what to do next")
+
         # ---- progress and stalls (double progression: reps and weight both count) ----
         r = await run("""set_history([[35,'Chest press machine',[[150,12],[150,10],[150,8]]],[28,'Chest press machine',[[150,12],[150,11],[150,8]]],
             [21,'Chest press machine',[[150,12],[150,11],[150,9]]],[14,'Chest press machine',[[150,12],[150,12],[150,9]]],[7,'Chest press machine',[[150,12],[150,12],[150,10]]]]);

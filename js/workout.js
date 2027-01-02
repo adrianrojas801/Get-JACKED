@@ -174,7 +174,7 @@ function cardioCard(date){
 const setsLeft=e=>e.sets.some(s=>!s.d);
 // A workout is under way once Start workout is tapped (or a set is logged), and stays that way when finished.
 const wLive=w=>!!w&&!!(w.t0||w.done);
-const targetOf=(w,id,e)=>{const last=lastFor(e.n,w.date,id),stall=stallOf(e.n,w.date,id),ex=withJump(e,w.prog);
+const targetOf=(w,id,e)=>{const last=lastFor(e.n,w.date,id,w.prog),stall=stallOf(e.n,w.date,id,w.prog),ex=withJump(e,w.prog);
   let tg=targetFor(last,ex,stall);if(tg&&offLight(w,e))tg=tg.map(t=>t.w>0&&!t.add?{w:offLower(t.w,ex),r:t.r}:t);return {last,stall,tg}};
 // ---------- off days ----------
 // When the first 2 sets of the day's first lift both come in under target (2+ reps short at the target weight, or a
